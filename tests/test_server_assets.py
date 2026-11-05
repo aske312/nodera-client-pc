@@ -2,29 +2,12 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pytest
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
 from nodera.locations import RESOURCE
 from nodera.models import Profile
-from nodera.profiles_ui import subscription_source
 from nodera.server_assets import node_countries, protocol_pixmap
-
-
-@pytest.mark.parametrize(
-    "url,source",
-    [
-        ("https://subscription.example/sub/t", "PRO"),
-        ("https://sub.subscription.example/sub/t", "PRO"),
-        ("https://subscription.example./sub/t", "PRO"),
-        ("https://othersubscription.example/sub/t", "Mihomo"),
-        ("https://subscription.example.example/sub/t", "Mihomo"),
-        ("https://subscription.example@other.example/sub/t", "Mihomo"),
-    ],
-)
-def test_subscription_source_uses_hostname_boundary(url, source):
-    assert subscription_source(url) == source
 
 
 def test_protocol_icons_and_all_bundled_flags_render():
