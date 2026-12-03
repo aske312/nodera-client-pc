@@ -270,6 +270,10 @@ def test_real_core_health_failover_and_recovery_without_config_reload(tmp_path, 
         with pytest.raises(ClientError):
             core.delay("a")
         assert core.delay("b") > 0
+        initial_configurations = core.trace.path.read_text(encoding="utf-8").count(
+            "Initial configuration complete"
+        )
+        assert initial_configurations > 0
         pid = core.process.pid
         core.update_route_health(samples())
         assert not core.frozen_routes
@@ -288,7 +292,7 @@ def test_real_core_health_failover_and_recovery_without_config_reload(tmp_path, 
         # Reloading logs a new initial configuration/provider set. Freeze and
         # recovery must leave the running DNS resolver and transports intact.
         trace = core.trace.path.read_text(encoding="utf-8")
-        assert trace.count("Initial configuration complete") == 1
+        assert trace.count("Initial configuration complete") == initial_configurations
         enabled.set()
         assert core.delay("a") > 0  # the original outbound remains available to probes
         assert not core.frozen_routes
@@ -299,7 +303,7 @@ def test_real_core_health_failover_and_recovery_without_config_reload(tmp_path, 
         # Reloading logs a new initial configuration/provider set. Freeze and
         # recovery must leave the running DNS resolver and transports intact.
         trace = core.trace.path.read_text(encoding="utf-8")
-        assert trace.count("Initial configuration complete") == 1
+        assert trace.count("Initial configuration complete") == initial_configurations
     finally:
         core.stop()
         server.shutdown()
