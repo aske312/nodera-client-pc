@@ -10,6 +10,9 @@ on:
         type: string
 permissions:
   contents: write
+concurrency:
+  group: windows-release-${{ inputs.release_tag || github.ref }}
+  cancel-in-progress: false
 jobs:
   release:
     runs-on: windows-latest
@@ -20,30 +23,14 @@ jobs:
         with:
           ref: ${{ inputs.release_tag || github.ref }}
           fetch-depth: 0
-      - name: Validate release source
-        shell: pwsh
-        run: |
-          if ($env:RELEASE_TAG) {
-            if ($env:RELEASE_TAG -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
-              throw 'Release tag must use vMAJOR.MINOR.PATCH'
-            }
-            git show-ref --verify --quiet "refs/tags/$env:RELEASE_TAG"
-            if ($LASTEXITCODE -ne 0) { throw 'Release tag must already exist' }
-          } elseif ($env:GITHUB_REF -ne 'refs/heads/pc-prod') {
-            throw 'Manual installer builds without a release tag must run from pc-prod'
-          }
-          git fetch origin pc-prod
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch the release branch' }
-          git merge-base --is-ancestor HEAD origin/pc-prod
-          if ($LASTEXITCODE -ne 0) { throw 'Release commit must belong to pc-prod; merge pc-test first' }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Validate release version
-        shell: pwsh
-        run: |
-          $version = python -c 'from nodera import __version__; print(__version__)'
-          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -ne "v$version") { throw 'Release tag must match nodera.__version__' }
+      - name: Validate immutable release source and published candidate
+        id: plan
+        run: python scripts/validate_release.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: python -m venv .venv
       - run: .venv\Scripts\python -m pip install -e ".[dev]"
       - run: .venv\Scripts\python scripts/prepare_core.py
@@ -58,7 +45,7 @@ jobs:
         run: |
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (-not (Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6.7+ must be preinstalled on the build runner' }
-      - run: .\scripts\build.ps1 -Installer
+      - run: .\scripts\build.ps1 -Installer -ReleaseVersion '${{ steps.plan.outputs.release_version }}'
       - name: Verify frozen installer without installing
         shell: pwsh
         run: |
@@ -70,27 +57,35 @@ jobs:
           if (-not (Test-Path -LiteralPath $report)) { throw 'Frozen installer did not produce its verification report' }
           $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
           if (-not $result.ok -or -not $result.pro_keys_present) { throw 'Installer resources are incomplete' }
+          if ($result.identity.release_version -ne '${{ steps.plan.outputs.release_version }}') { throw 'Frozen release identity mismatch' }
           Copy-Item -LiteralPath $report -Destination '.\dist\installers\installer-check.json'
+          $plan = Get-Content -LiteralPath 'release-plan.json' -Raw | ConvertFrom-Json
+          $source = @{ repository = 'aske312/nodera-client-pc'; tag = $plan.tag; tree = $plan.tree; version = $plan.version; verified_installer = $true }
+          $source | ConvertTo-Json | Set-Content -LiteralPath '.\dist\installers\release-source.json' -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
-          name: Nodera-installer
+          name: Nodera-installer-${{ steps.plan.outputs.release_version }}
           path: |
             dist/installers/Nodera-Setup.exe
             dist/installers/Nodera-Setup.exe.sha256
             dist/installers/installer-check.json
+            dist/installers/release-source.json
       - name: Create draft release for review
         if: env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ steps.plan.outputs.prerelease }}
         shell: pwsh
         run: |
-          $notes = "docs/releases/$env:RELEASE_TAG.md"
+          $baseTag = $env:RELEASE_TAG -replace '-rc\.[1-9][0-9]*$', ''
+          $notes = "docs/releases/$baseTag.md"
           $releaseArguments = @('release', 'create', $env:RELEASE_TAG, '--draft', '--verify-tag', '--title', "Nodera $env:RELEASE_TAG")
+          if ($env:IS_PRERELEASE -eq 'true') { $releaseArguments += '--prerelease' }
           if (Test-Path -LiteralPath $notes) {
             $releaseArguments += @('--notes-file', $notes)
           } else {
             $releaseArguments += '--generate-notes'
           }
-          $releaseArguments += @('dist/installers/Nodera-Setup.exe', 'dist/installers/Nodera-Setup.exe.sha256')
+          $releaseArguments += @('dist/installers/Nodera-Setup.exe', 'dist/installers/Nodera-Setup.exe.sha256', 'dist/installers/release-source.json')
           & gh @releaseArguments
           if ($LASTEXITCODE -ne 0) { throw 'Draft release creation failed' }

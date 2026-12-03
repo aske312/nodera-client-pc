@@ -1,6 +1,9 @@
 ﻿#if VER < EncodeVer(6, 7, 0)
   #error Inno Setup 6.7 or newer is required
 #endif
+#ifndef AppNumericVersion
+  #error AppNumericVersion is required
+#endif
 #ifndef AppVersion
   #error AppVersion is required
 #endif
@@ -17,8 +20,8 @@ AppName=Nodera
 AppVersion={#AppVersion}
 AppVerName=Nodera
 AppPublisher=Nodera
-AppPublisherURL=https://github.com/aske312/NoderaClient
-AppUpdatesURL=https://github.com/aske312/NoderaClient/releases
+AppPublisherURL=https://github.com/aske312/nodera-client-pc
+AppUpdatesURL=https://github.com/aske312/nodera-client-pc/releases
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -41,7 +44,7 @@ SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppNumericVersion}
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"

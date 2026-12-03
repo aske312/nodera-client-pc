@@ -95,6 +95,28 @@ def test_no_downgrades_or_reinstall(current):
     )
 
 
+@pytest.mark.parametrize("current", ["0.0.14", "1.7.3-rc.1", "1.7.3-rc.10"])
+def test_semver_adoption_and_candidate_to_final_update(current):
+    data = release_data()
+    data["tag_name"] = "v1.7.3"
+    data["assets"][0]["browser_download_url"] = (
+        f"https://github.com/{REPOSITORY}/releases/download/v1.7.3/Nodera-Setup.exe"
+    )
+    release = check_release(current, httpx.MockTransport(lambda _: httpx.Response(200, json=data)))
+    assert release.version == "1.7.3"
+    assert (
+        check_release("1.7.3", httpx.MockTransport(lambda _: httpx.Response(200, json=data)))
+        is None
+    )
+
+
+def test_stable_updater_rejects_candidate_with_stable_flag():
+    data = release_data()
+    data["tag_name"] = "v1.7.3-rc.1"
+    with pytest.raises(ClientError):
+        check_release("0.0.14", httpx.MockTransport(lambda _: httpx.Response(200, json=data)))
+
+
 @pytest.mark.parametrize("content", [b"bad", b"too much data", b"tampered!"])
 def test_failed_download_preserves_previous_installer_and_removes_partial(tmp_path, content):
     release = Release(

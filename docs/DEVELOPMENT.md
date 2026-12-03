@@ -23,11 +23,12 @@ network routes or install a build as part of ordinary code checks.
 
 ## Releases
 
-Merge development into `pc-prod` before tagging. Tags use `vMAJOR.MINOR.PATCH`
-and must match `nodera.__version__`. The release workflow checks stable-branch
-ancestry, runs checks, builds and verifies the installer, then creates a draft.
-Publish only after inspecting CI and release assets. Tag creation, publication
-and installation are separate operations.
+Follow [versioning and historical baseline](VERSIONING.md). The explicit version
+in `nodera.__version__` produces `vX.Y.Z-rc.N` candidates from `pc-test` and
+`vX.Y.Z` stable releases from `pc-prod`. Stable promotion requires a published RC
+with the exact same Git tree and complete installer assets. Windows CI runs full
+checks, builds/verifies the installer and creates a draft. Inspect checks and
+assets before publishing. Tag creation, publication and installation are separate.
 
 The updater reads releases from `aske312/nodera-client-pc`. Keep installation
 paths and stored settings compatible. Historical release records remain in

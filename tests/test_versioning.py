@@ -72,3 +72,22 @@ def test_test_channel_is_read_from_packaged_metadata(tmp_path, monkeypatch):
     monkeypatch.setattr(versioning, "__file__", str(tmp_path / "versioning.py"))
     monkeypatch.setattr(versioning.sys, "frozen", True, raising=False)
     assert versioning.build_info()["channel"] == "test"
+
+
+def test_frozen_candidate_identity_is_displayed_and_used_by_updater(tmp_path, monkeypatch):
+    info = {
+        "version": __version__,
+        "build": "abc123",
+        "release_version": __version__ + "-rc.2",
+    }
+    (tmp_path / "resources").mkdir()
+    (tmp_path / "resources/build-info.json").write_text(json.dumps(info))
+    monkeypatch.setattr(versioning, "__file__", str(tmp_path / "versioning.py"))
+    monkeypatch.setattr(versioning.sys, "frozen", True, raising=False)
+    assert versioning.release_version() == __version__ + "-rc.2"
+    assert versioning.version_text() == f"v. {__version__}-rc.2 build:abc123"
+
+
+@pytest.mark.parametrize("value", [None, "other", __version__ + "-rc.01", "9.9.9-rc.1"])
+def test_invalid_release_identity_falls_back_to_application_version(value):
+    assert versioning.release_version({"release_version": value}) == __version__

@@ -10,8 +10,8 @@ from pathlib import Path
 
 import httpx
 
-from nodera import __version__
 from nodera.models import ClientError
+from nodera.versioning import release_version
 
 REPOSITORY = "aske312/nodera-client-pc"
 API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
@@ -39,7 +39,7 @@ class Release:
         return INSTALLER_NAME
 
 
-def check_release(current=__version__, transport=None, proxy=None):
+def check_release(current=None, transport=None, proxy=None):
     try:
         with httpx.Client(transport=transport, proxy=proxy, trust_env=False, timeout=12) as client:
             response = client.get(
@@ -59,7 +59,14 @@ def check_release(current=__version__, transport=None, proxy=None):
         tag = data["tag_name"]
         if data.get("draft") or data.get("prerelease"):
             raise ValueError("Not a stable release")
-        if version_tuple(tag) <= version_tuple(current):
+        current = release_version() if current is None else current
+        # Candidates are installed manually; the stable updater may replace an RC
+        # with its final release, but never downloads another prerelease.
+        match = re.fullmatch(r"(.*)-rc\.([1-9][0-9]*)", current)
+        current_base = match[1] if match else current
+        if version_tuple(tag) < version_tuple(current_base) or (
+            version_tuple(tag) == version_tuple(current_base) and not match
+        ):
             return None
         version = tag.removeprefix("v")
         filename = INSTALLER_NAME

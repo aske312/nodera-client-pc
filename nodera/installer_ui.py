@@ -218,7 +218,8 @@ class InstallerWindow(FramelessWindowMixin, QMainWindow):
         layout.addStretch()
         footer = QHBoxLayout()
         build = label(
-            f"v{identity['version']} build:{identity.get('revision') or identity.get('build', '')}",
+            f"v{identity.get('release_version', identity['version'])} "
+            f"build:{identity.get('revision') or identity.get('build', '')}",
             "installerBuild",
         )
         shadow = QGraphicsDropShadowEffect(build)

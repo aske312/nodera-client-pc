@@ -16,3 +16,4 @@ bin/*.dll
 artifacts/
 nodera/resources/build-info.json
 /.servers/
+/release-plan.json
