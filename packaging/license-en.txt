@@ -2,7 +2,7 @@ NODERA — LICENSE AND TERMS OF USE
 Revision: 5 November 2026
 
 1. FREE SOFTWARE LICENSE
-Original Nodera code is licensed under the MIT License. Use, copying, modification and redistribution, including commercial use, are permitted subject to preserving the copyright notice and license text. The complete MIT License is supplied in LICENSE. Source: https://github.com/aske312/NoderaClient.
+Original Nodera code is licensed under the MIT License. Use, copying, modification and redistribution, including commercial use, are permitted subject to preserving the copyright notice and license text. The complete MIT License is supplied in LICENSE. Source: https://github.com/aske312/nodera-client-pc.
 
 2. AS-IS DISTRIBUTION
 To the maximum extent permitted by applicable law, the software is provided "as is" and "as available", without any express or implied warranties, including merchantability, fitness for a particular purpose, noninfringement, accuracy, compatibility, security or freedom from defects.
