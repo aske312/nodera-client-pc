@@ -1,5 +1,6 @@
 """Owns one Mihomo process and its private, short-lived configuration."""
 
+import asyncio
 import copy
 import ctypes
 import os
@@ -79,6 +80,46 @@ def ready_version(client, require_tun=False):
         if actual.json().get("tun", {}).get("enable") is not True:
             return None  # The controller can start before the Windows adapter.
     return str(version)
+
+
+def commit_startup_config(port, secret, path, cancelled, deadline):
+    """Wait for one acknowledged ApplyConfig, not just an open control socket.
+
+    Mihomo opens its listeners before providers finish loading and OnRunning.
+    PUT /configs is serialized with initial loading and responds after OnRunning.
+    Do not retry an uncertain configuration mutation; fail and stop this session.
+    """
+
+    async def commit():
+        async with httpx.AsyncClient(
+            base_url=f"http://127.0.0.1:{port}",
+            headers={"Authorization": f"Bearer {secret}"},
+            trust_env=False,
+            timeout=httpx.Timeout(max(0.01, deadline - time.monotonic()), connect=1),
+        ) as client:
+            request = asyncio.create_task(
+                client.put("/configs", json={"path": str(Path(path).resolve())})
+            )
+            try:
+                while not request.done():
+                    if cancelled.is_set():
+                        raise ClientError("Подключение отменено при завершении приложения.")
+                    if time.monotonic() >= deadline:
+                        raise ClientError("Ядро не завершило загрузку конфигурации вовремя.")
+                    await asyncio.wait({request}, timeout=0.05)
+                (await request).raise_for_status()
+            finally:
+                if not request.done():
+                    request.cancel()
+                    try:
+                        await request
+                    except asyncio.CancelledError:
+                        pass
+
+    try:
+        asyncio.run(commit())
+    except (httpx.HTTPError, OSError) as exc:
+        raise ClientError("Ядро не подтвердило завершение загрузки конфигурации.") from exc
 
 
 def runtime_config(
@@ -503,6 +544,7 @@ class Core:
             last_progress = 0.0
             with self._client() as client:
                 deadline = time.monotonic() + (30 if config["tun"]["enable"] else 15)
+                configuration_committed = False
                 while (
                     time.monotonic() < deadline
                     and self.running
@@ -537,6 +579,20 @@ class Core:
                                 raise ClientError(self._startup_failure)
                             tun_pending = True
                             time.sleep(0.1)
+                            continue
+                        if not configuration_committed:
+                            self._record("event=startup_config_commit_started")
+                            commit_startup_config(
+                                self.port,
+                                self.secret,
+                                config_path,
+                                self._stop_requested,
+                                deadline,
+                            )
+                            configuration_committed = True
+                            self._record("event=startup_config_commit_finished")
+                            # Recheck listener ownership, TUN and cancellation after
+                            # ApplyConfig, before publishing ready or enabling proxy.
                             continue
                         if settings.tun:
                             wanted = address_range.split("/")[0]
