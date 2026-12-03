@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -47,4 +48,14 @@ def build_info():
 
 def version_text():
     info = build_info()
-    return f"v. {info['version']} build:{info['build']}"
+    return f"v. {release_version(info)} build:{info['build']}"
+
+
+def release_version(info=None):
+    info = build_info() if info is None else info
+    value = info.get("release_version", __version__)
+    if not isinstance(value, str) or not re.fullmatch(
+        re.escape(__version__) + r"(?:-rc\.[1-9][0-9]*)?", value
+    ):
+        return __version__
+    return value

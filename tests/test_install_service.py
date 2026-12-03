@@ -1,4 +1,5 @@
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -75,6 +76,25 @@ def test_new_install_uses_confirmed_destination(tmp_path):
     assert choose_plan(None, {"version": "0.0.3"}, {"files": {}}, target) == Plan(
         "install", target, None
     )
+
+
+def test_final_installer_replaces_candidate_even_with_identical_source_revision(tmp_path):
+    from nodera.install_service import read_installed
+
+    metadata = tmp_path / "_internal/nodera/resources/build-info.json"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text(
+        json.dumps({"version": "1.7.3", "release_version": "1.7.3-rc.1", "revision": "same-code"})
+    )
+    installed = read_installed(tmp_path)
+    assert installed.version == "1.7.3-rc.1"
+    plan = choose_plan(
+        installed,
+        {"version": "1.7.3", "release_version": "1.7.3", "revision": "same-code"},
+        {"files": {}},
+        tmp_path,
+    )
+    assert plan.action == "replace"
 
 
 def test_stop_holds_application_lock_and_restores_owned_proxy_state(tmp_path, monkeypatch):

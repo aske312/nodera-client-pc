@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from PyInstaller.utils.win32.versioninfo import (
     VarStruct,
     VSVersionInfo,
 )
+from release_version import stable_parts
 
 from nodera import __version__
 from nodera.versioning import git_revision
@@ -25,11 +27,17 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=("release", "test"), default="release")
+    parser.add_argument("--release-version", default=__version__)
     arguments = parser.parse_args()
+    if not re.fullmatch(
+        re.escape(__version__) + r"(?:-rc\.[1-9][0-9]*)?", arguments.release_version
+    ):
+        parser.error("Release identity must match the application version, optionally with -rc.N")
     now = datetime.now(timezone.utc)
     revision = git_revision(ROOT)
     info = {
         "version": __version__,
+        "release_version": arguments.release_version,
         "build": revision or "no-commit",
         "artifact_id": now.strftime("%Y%m%d-%H%M%S-%f"),
         "created_at": now.isoformat(),
@@ -39,7 +47,7 @@ def main():
     if arguments.channel == "test":
         info["source_fingerprint"] = source_fingerprint(ROOT)
     (ROOT / "nodera/resources/build-info.json").write_text(json.dumps(info), encoding="utf-8")
-    numbers = (*map(int, __version__.split(".")), 0)
+    numbers = (*stable_parts(__version__), 0)
     version = VSVersionInfo(
         ffi=FixedFileInfo(
             filevers=numbers,
@@ -61,9 +69,9 @@ def main():
                             for key, value in (
                                 ("CompanyName", "Nodera"),
                                 ("FileDescription", "Nodera"),
-                                ("FileVersion", __version__),
+                                ("FileVersion", arguments.release_version),
                                 ("ProductName", "Nodera"),
-                                ("ProductVersion", __version__),
+                                ("ProductVersion", arguments.release_version),
                                 ("PrivateBuild", info["build"]),
                                 ("OriginalFilename", "Nodera.exe"),
                             )

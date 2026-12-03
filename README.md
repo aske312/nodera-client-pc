@@ -19,7 +19,7 @@ updates. The installed application occupies about 225 MB.
 If Windows blocks installation, check **Windows Security → Protection history**
 and compare the file's SHA-256 with the checksum in the [official release](https://github.com/aske312/nodera-client-pc/releases/latest).
 
-[Development](docs/DEVELOPMENT.md) · [PRO subscription verification](docs/pro-subscription-verification.md) · [MIT](LICENSE)
+[Development](docs/DEVELOPMENT.md) · [Versions](docs/VERSIONING.md) · [PRO subscription verification](docs/pro-subscription-verification.md) · [MIT](LICENSE)
 
 ## RU
 
@@ -38,4 +38,4 @@ and compare the file's SHA-256 with the checksum in the [official release](https
 Если Windows блокирует установку, проверьте **Безопасность Windows → Журнал защиты**
 и сверьте SHA-256 файла с контрольной суммой в [официальном релизе](https://github.com/aske312/nodera-client-pc/releases/latest).
 
-[Разработка](docs/DEVELOPMENT.md) · [Проверка PRO-подписок](docs/pro-subscription-verification.md) · [MIT](LICENSE)
+[Разработка](docs/DEVELOPMENT.md) · [Версии](docs/VERSIONING.md) · [Проверка PRO-подписок](docs/pro-subscription-verification.md) · [MIT](LICENSE)

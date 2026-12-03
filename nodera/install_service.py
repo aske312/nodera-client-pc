@@ -45,7 +45,7 @@ def read_installed(folder, *, registry_version="", desktop=False):
         info = json.loads((folder / "_internal/nodera/resources/build-info.json").read_text())
     except (OSError, ValueError, TypeError):
         info = {}
-    version = info.get("version") or registry_version
+    version = info.get("release_version") or info.get("version") or registry_version
     revision = info.get("revision") or info.get("build") or ""
     uninstallers = sorted(folder.glob("unins[0-9][0-9][0-9].exe")) if folder.is_dir() else []
     return Installed(
@@ -102,7 +102,7 @@ def choose_plan(installed, identity, manifest, default_folder, *, force_repair=F
         return Plan("install", Path(default_folder), None)
     revision = str(identity.get("revision") or identity.get("build") or "")
     same = (
-        installed.version == identity["version"]
+        installed.version == identity.get("release_version", identity["version"])
         and bool(revision)
         and bool(installed.revision)
         and installed.revision == revision

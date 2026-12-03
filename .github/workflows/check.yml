@@ -29,6 +29,8 @@ jobs:
       - run: .venv\Scripts\python -m pip install -e ".[dev]"
       - run: .venv\Scripts\python scripts/prepare_core.py
       - run: .venv\Scripts\python -m ruff check .
+      - name: Check release policy and updater compatibility
+        run: .venv\Scripts\python -m pytest -q tests/test_release_version.py tests/test_versioning.py tests/test_updater.py
       - name: Check Python syntax
         if: env.FULL_CHECKS != 'true'
         run: .venv\Scripts\python -m compileall -q nodera scripts main.py

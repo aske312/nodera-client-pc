@@ -2,6 +2,7 @@ param(
     [switch]$Clean,
     [switch]$Installer,
     [switch]$TestBuild,
+    [string]$ReleaseVersion,
     [string]$PythonExecutable,
     [ValidatePattern('^[0-9a-fA-F]{40}$')][string]$SigningCertificateThumbprint,
     [uri]$SigningTimestampUrl,
@@ -48,7 +49,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Runtime license preparation failed' }
     if ($TestBuild -and $Installer) { throw 'The release installer cannot install a test build.' }
     $channel = if ($TestBuild) { 'test' } else { 'release' }
-    $metadata = (& $pythonPath scripts/build_metadata.py --channel $channel) | ConvertFrom-Json
+    $versionArguments = @()
+    if ($ReleaseVersion) { $versionArguments = @('--release-version', $ReleaseVersion) }
+    $metadata = (& $pythonPath scripts/build_metadata.py --channel $channel @versionArguments) | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'Build metadata generation failed' }
     if ($metadata.artifact_id -notmatch '^\d{8}-\d{6}-\d{6}$') { throw 'Invalid artifact ID' }
     $buildOutput = Join-Path $projectRoot ('dist\builds\' + $metadata.artifact_id)
@@ -81,7 +84,7 @@ try {
             throw 'Inno Setup 6.7+ is required on the build machine.'
         }
         $engineOutput = Join-Path $projectRoot 'build\installer-engine'
-        & $compilerPath ('/DAppVersion=' + $metadata.version) ('/DAppSource=' + (Split-Path -Parent $appPath)) ('/DInstallerOutput=' + $engineOutput) packaging/Nodera.iss
+        & $compilerPath ('/DAppVersion=' + $metadata.release_version) ('/DAppNumericVersion=' + $metadata.version) ('/DAppSource=' + (Split-Path -Parent $appPath)) ('/DInstallerOutput=' + $engineOutput) packaging/Nodera.iss
         if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
         $enginePath = Join-Path $engineOutput 'Nodera-Engine.exe'
         Sign-BuildArtifact $enginePath
