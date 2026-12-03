@@ -1,9 +1,9 @@
 name: Windows checks
 on:
   push:
-    branches: [d-win, pro-win]
+    branches: [pc-test, pc-prod]
   pull_request:
-    branches: [d-win, pro-win]
+    branches: [pc-test, pc-prod]
   workflow_dispatch:
     inputs:
       full_checks:
@@ -19,7 +19,7 @@ jobs:
   check:
     runs-on: windows-latest
     env:
-      FULL_CHECKS: ${{ inputs.full_checks || github.ref == 'refs/heads/pro-win' || github.base_ref == 'pro-win' }}
+      FULL_CHECKS: ${{ inputs.full_checks || github.ref == 'refs/heads/pc-prod' || github.base_ref == 'pc-prod' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

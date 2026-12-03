@@ -29,13 +29,13 @@ jobs:
             }
             git show-ref --verify --quiet "refs/tags/$env:RELEASE_TAG"
             if ($LASTEXITCODE -ne 0) { throw 'Release tag must already exist' }
-          } elseif ($env:GITHUB_REF -ne 'refs/heads/pro-win') {
-            throw 'Manual installer builds without a release tag must run from pro-win'
+          } elseif ($env:GITHUB_REF -ne 'refs/heads/pc-prod') {
+            throw 'Manual installer builds without a release tag must run from pc-prod'
           }
-          git fetch origin pro-win
+          git fetch origin pc-prod
           if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch the release branch' }
-          git merge-base --is-ancestor HEAD origin/pro-win
-          if ($LASTEXITCODE -ne 0) { throw 'Release commit must belong to pro-win; merge d-win first' }
+          git merge-base --is-ancestor HEAD origin/pc-prod
+          if ($LASTEXITCODE -ne 0) { throw 'Release commit must belong to pc-prod; merge pc-test first' }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
