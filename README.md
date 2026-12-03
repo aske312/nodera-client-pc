@@ -10,11 +10,11 @@
 
 ## Установка и подключение
 
-1. Скачайте [Nodera-Setup.exe](https://github.com/aske312/NoderaClient/releases/latest/download/Nodera-Setup.exe), запустите установщик и следуйте его указаниям.
+1. Скачайте [Nodera-Setup.exe](https://github.com/aske312/nodera-client-pc/releases/latest/download/Nodera-Setup.exe), запустите установщик и следуйте его указаниям.
 2. Откройте Nodera. Нажмите «+» на главном экране и вставьте HTTPS-ссылку на подписку от своего поставщика.
 3. Выберите сервер в разделе «Подключения» и нажмите кнопку подключения на главном экране. Режим TUN (VPN) или Proxy можно выбрать в «Настройки → Приложение».
 
-Если Windows блокирует установку, проверьте «Безопасность Windows → Журнал защиты» и сверьте SHA-256 файла со значением в [официальном релизе](https://github.com/aske312/NoderaClient/releases/latest).
+Если Windows блокирует установку, проверьте «Безопасность Windows → Журнал защиты» и сверьте SHA-256 файла со значением в [официальном релизе](https://github.com/aske312/nodera-client-pc/releases/latest).
 
 ## Обновление
 

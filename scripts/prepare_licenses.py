@@ -35,7 +35,7 @@ def main():
     index = [
         "Nodera — licenses and source information",
         "Original Nodera code: MIT; see LICENSE.",
-        "Source: https://github.com/aske312/NoderaClient",
+        "Source: https://github.com/aske312/nodera-client-pc",
         "Qt/PySide6/Shiboken are used under their applicable LGPLv3 terms.",
         "The supplied Qt libraries are dynamically loaded and may be replaced",
         "with compatible modified versions. No extra restriction on reverse",
