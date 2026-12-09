@@ -1,4 +1,38 @@
-# Подтверждённая подписка PRO
+[🏠 Nodera Client PC](../README.md) · [📚 Documentation / Документация](README.md)
+
+---
+
+# Verified PRO subscription / Подтверждённая подписка PRO
+
+[English](#en) · [Русский](#ru)
+
+## EN
+
+Import your provider's HTTPS Mihomo subscription URL. Nodera sends a fresh
+`X-Subscription-Nonce` and verifies the Ed25519 `X-Subscription-Proof` before
+parsing YAML. A valid proof grants the PRO badge and pins the server public key
+to that saved subscription. Names, domains and YAML markers alone are insufficient.
+
+First trust uses the user-selected HTTPS endpoint. There is no central server
+registry or licence check. After pinning, missing/invalid proofs or a changed
+key block refresh and preserve the previous accepted profile. Restore the
+server's original key from backup; intentional identity replacement requires
+a separate reimport. Redirects are rejected: use the final HTTPS URL.
+
+The contract is implemented by `api/subscription_signing.py` in `pro-panel`:
+Ed25519 v1, base64url payload/signature, exact body and full-URL hashes, nonce,
+key ID, issue/expiry times, a 300-second lifetime and 30-second future-clock
+tolerance. The private key stays on the server. Legacy trusted public keys are
+retained for compatibility.
+
+The verification record and public key use Windows DPAPI protection and bind
+to the URL and normalized configuration. The last accepted copy remains
+verified offline; expiry limits acceptance of a network response, not offline
+use. Local device settings/rules are separate. The proof establishes response
+integrity and continuity of the chosen server identity, not its operator's
+licence, executable code or availability.
+
+## RU
 
 Пользователь добавляет обычную HTTPS-ссылку. При добавлении и обновлении Nodera
 отправляет новый случайный `X-Subscription-Nonce` и проверяет `X-Subscription-Proof`
@@ -35,7 +69,7 @@
 
 ## Контракт
 
-Контракт совместим с `api/subscription_signing.py` проекта vpsController:
+Контракт совместим с `api/subscription_signing.py` проекта `pro-panel`:
 
 - Ed25519, версия 1, payload и подпись в base64url без padding через точку.
 - Подписаны `ASCII("vps-control/pro-subscription/v1") + 0x00 + payload_bytes`.

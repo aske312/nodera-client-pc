@@ -1,3 +1,7 @@
+[🏠 Nodera Client PC](../README.md) · [📚 Documentation / Документация](README.md)
+
+---
+
 # PC development
 
 Source: public `aske312/nodera-client-pc`.

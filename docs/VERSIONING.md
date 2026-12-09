@@ -1,8 +1,13 @@
+[🏠 Nodera Client PC](../README.md) · [📚 Documentation / Документация](README.md)
+
+---
+
 # PC application versions
 
 ## EN
 
 `nodera/__init__.py` is the single source of the stable application version.
+The adoption baseline below is historical; read that file for the current version.
 Use [SemVer](https://semver.org/): incompatible changes increment major, compatible
 features increment minor, and compatible fixes increment patch. Minor/major bumps
 reset the following fields. Mihomo, routing databases, Git revisions and build
@@ -69,7 +74,7 @@ installation remain separate operations.
 ## RU
 
 Источник версии — `nodera/__init__.py`. SemVer: несовместимость / новые возможности /
-исправления. Текущая `1.7.3` — явно выбранная реконструкция по опубликованной истории;
+исправления. База принятия SemVer `1.7.3` — явно выбранная реконструкция по опубликованной истории;
 обоснование приведено в таблице. Старые теги и файлы не переименовываются.
 
 Разработка — `pc-test`, кандидаты — `vX.Y.Z-rc.N`, стабильная ветка — `pc-prod`.
