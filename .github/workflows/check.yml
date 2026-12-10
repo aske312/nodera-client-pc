@@ -1,50 +1,67 @@
 name: Windows checks
-on:
-  push:
-    branches: [pc-test, pc-prod]
-  pull_request:
-    branches: [pc-test, pc-prod]
+'on':
   workflow_dispatch:
     inputs:
       full_checks:
-        description: 'Run the full test suite on the selected branch'
+        description: Run the full test suite on the selected branch
         type: boolean
         default: false
+      expected_commit:
+        description: Exact checked source commit; supplied by 312.net release coordinator
+        type: string
+        required: true
+      runner_label:
+        description: Unique label of the temporary local runner
+        type: string
+        required: true
+      coordinator_commit:
+        description: Verified 312.net coordinator commit
+        type: string
+        required: true
 permissions:
   contents: read
+defaults:
+  run:
+    shell: powershell
 concurrency:
   group: windows-checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   check:
-    runs-on: windows-latest
+    runs-on:
+    - self-hosted
+    - Windows
+    - X64
+    - ${{ inputs.runner_label }}
     env:
       FULL_CHECKS: ${{ inputs.full_checks || github.ref == 'refs/heads/pc-prod' || github.base_ref == 'pc-prod' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m venv .venv
-      - run: .venv\Scripts\python -m pip install -e ".[dev]"
-      - run: .venv\Scripts\python scripts/prepare_core.py
-      - run: .venv\Scripts\python -m ruff check .
-      - name: Check release policy, updates and startup readiness
-        run: .venv\Scripts\python -m pytest -q tests/test_release_version.py tests/test_versioning.py tests/test_updater.py tests/test_startup_readiness.py
-      - name: Check Python syntax
-        if: env.FULL_CHECKS != 'true'
-        run: .venv\Scripts\python -m compileall -q nodera scripts main.py
-      - run: .venv\Scripts\python -m ruff format --check .
-        if: env.FULL_CHECKS == 'true'
-      - run: .venv\Scripts\python -m pytest -vv --durations=10 --junitxml=artifacts/checks/junit.xml
-        if: env.FULL_CHECKS == 'true'
-        timeout-minutes: 10
-        env:
-          QT_QPA_PLATFORM: offscreen
-      - uses: actions/upload-artifact@v4
-        if: always() && env.FULL_CHECKS == 'true'
-        with:
-          name: windows-checks-${{ github.run_id }}-${{ github.run_attempt }}
-          path: artifacts/checks/junit.xml
-          if-no-files-found: ignore
-          retention-days: 7
+    - name: Require the requested source commit
+      env:
+        EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      run: if ($env:GITHUB_SHA -ne $env:EXPECTED_COMMIT -or $env:WORKSPACE_COORDINATOR_COMMIT -ne $env:EXPECTED_COORDINATOR_COMMIT)
+        { throw "Source or coordinator changed before dispatch" }
+    - uses: actions/checkout@v4
+    - name: Verify the prepared Windows Python
+      run: python -c "import sys; assert sys.version_info[:2] == (3, 12)"
+    - run: python -m venv .venv
+    - run: .venv\Scripts\python -m pip install -e ".[dev]"
+    - run: .venv\Scripts\python scripts/prepare_core.py
+    - run: .venv\Scripts\python -m ruff check .
+    - name: Check release policy, updates and startup readiness
+      run: .venv\Scripts\python -m pytest -q tests/test_release_version.py tests/test_versioning.py tests/test_updater.py
+        tests/test_startup_readiness.py
+    - name: Check Python syntax
+      if: env.FULL_CHECKS != 'true'
+      run: .venv\Scripts\python -m compileall -q nodera scripts main.py
+    - run: .venv\Scripts\python -m ruff format --check .
+      if: env.FULL_CHECKS == 'true'
+    - run: .venv\Scripts\python -m pytest -vv --durations=10 --junitxml=artifacts/checks/junit.xml
+      if: env.FULL_CHECKS == 'true'
+      timeout-minutes: 10
+      env:
+        QT_QPA_PLATFORM: offscreen
+run-name: Local ${{ github.workflow }} · ${{ inputs.expected_commit }} · ${{ inputs.runner_label }}
+env:
+  PYTHONUTF8: '1'
+  EXPECTED_COORDINATOR_COMMIT: ${{ inputs.coordinator_commit }}

@@ -56,13 +56,13 @@ On `pc-test`, explicitly run `python scripts/release_version.py --bump patch`
 Git tree requires a new candidate number; identical trees reuse the same identity.
 An existing stable tag cannot identify changed code. No commit-count versioning.
 
-Push the candidate tag from `pc-test`. Windows release CI runs the full checks,
-builds/verifies the installer, archives it and creates a **draft prerelease**.
-Inspect the checks and assets, then publish the candidate. A draft is insufficient
-for promotion. Merge the exact candidate tree into `pc-prod` without editing it;
+Use the central [312.net release process](https://github.com/aske312/312.net/blob/controller/docs/RELEASES.md)
+from `pc-test`. Full Windows checks and frozen installer verification precede
+publication of the immutable prerelease. A draft is insufficient for promotion.
+Merge the exact candidate tree into `pc-prod` without editing it;
 `python scripts/release_version.py --channel production` selects `vX.Y.Z`.
-Push that stable tag. CI requires the matching published candidate with installer
-and checksum, then creates a stable draft for review. Never move or overwrite tags
+The production run requires the matching published candidate with installer
+and checksum before publishing stable. Never move or overwrite tags
 or released assets; changed content requires a new application version.
 
 The installer and About display carry `X.Y.Z-rc.N` for candidates; numeric Windows
@@ -79,5 +79,5 @@ installation remain separate operations.
 
 Разработка — `pc-test`, кандидаты — `vX.Y.Z-rc.N`, стабильная ветка — `pc-prod`.
 Стабильный выпуск требует опубликованного кандидата с точно тем же Git-деревом,
-установщиком и контрольной суммой. CI создаёт черновики для проверки. Изменённый код
+установщиком и контрольной суммой. Локальная сборка и публикация координируются из `312.net`. Изменённый код
 не может повторно использовать стабильную версию. Версии ядра и баз независимы.

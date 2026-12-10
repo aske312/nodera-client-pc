@@ -30,9 +30,10 @@ network routes or install a build as part of ordinary code checks.
 Follow [versioning and historical baseline](VERSIONING.md). The explicit version
 in `nodera.__version__` produces `vX.Y.Z-rc.N` candidates from `pc-test` and
 `vX.Y.Z` stable releases from `pc-prod`. Stable promotion requires a published RC
-with the exact same Git tree and complete installer assets. Windows CI runs full
-checks, builds/verifies the installer and creates a draft. Inspect checks and
-assets before publishing. Tag creation, publication and installation are separate.
+with the exact same Git tree and complete installer assets. The central
+[312.net release process](https://github.com/aske312/312.net/blob/controller/docs/RELEASES.md)
+runs full checks and verifies the installer on the local Windows builder before
+publication. Tag creation, publication and installation are separate.
 
 The updater reads releases from `aske312/nodera-client-pc`. Keep installation
 paths and stored settings compatible. Historical release records remain in
