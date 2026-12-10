@@ -1,91 +1,93 @@
 name: Windows release
-on:
-  push:
-    tags: ['v*']
+'on':
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Existing release tag to build and attach to a draft (leave empty for artifacts only)'
-        required: false
+        description: Immutable release tag selected by the central coordinator
+        required: true
         type: string
+      expected_commit:
+        description: Exact checked source commit; supplied by 312.net release coordinator
+        type: string
+        required: true
+      runner_label:
+        description: Unique label of the temporary local runner
+        type: string
+        required: true
+      coordinator_commit:
+        description: Verified 312.net coordinator commit
+        type: string
+        required: true
 permissions:
   contents: write
+defaults:
+  run:
+    shell: powershell
 concurrency:
   group: windows-release-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: false
 jobs:
   release:
-    runs-on: windows-latest
+    runs-on:
+    - self-hosted
+    - Windows
+    - X64
+    - ${{ inputs.runner_label }}
     env:
       RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_tag || github.ref }}
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Validate immutable release source and published candidate
-        id: plan
-        run: python scripts/validate_release.py
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - run: python -m venv .venv
-      - run: .venv\Scripts\python -m pip install -e ".[dev]"
-      - run: .venv\Scripts\python scripts/prepare_core.py
-      - run: .venv\Scripts\python -m ruff check .
-      - run: .venv\Scripts\python -m ruff format --check .
-      - run: .venv\Scripts\python -m pytest -vv -x --durations=10
-        timeout-minutes: 10
-        env:
-          QT_QPA_PLATFORM: offscreen
-      - name: Check installer compiler
-        shell: pwsh
-        run: |
-          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          if (-not (Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6.7+ must be preinstalled on the build runner' }
-      - run: .\scripts\build.ps1 -Installer -ReleaseVersion '${{ steps.plan.outputs.release_version }}'
-      - name: Verify frozen installer without installing
-        shell: pwsh
-        run: |
-          $report = Join-Path $env:RUNNER_TEMP 'nodera-installer-check.json'
-          $process = Start-Process -FilePath '.\dist\installers\Nodera-Setup.exe' -ArgumentList @('--check-bundle', ('"' + $report + '"')) -WindowStyle Hidden -PassThru
-          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Frozen installer verification timed out' }
-          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
-          if ($process.ExitCode -ne 0) { throw 'Frozen installer verification failed' }
-          if (-not (Test-Path -LiteralPath $report)) { throw 'Frozen installer did not produce its verification report' }
-          $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-          if (-not $result.ok -or -not $result.pro_keys_present) { throw 'Installer resources are incomplete' }
-          if ($result.identity.release_version -ne '${{ steps.plan.outputs.release_version }}') { throw 'Frozen release identity mismatch' }
-          Copy-Item -LiteralPath $report -Destination '.\dist\installers\installer-check.json'
-          $plan = Get-Content -LiteralPath 'release-plan.json' -Raw | ConvertFrom-Json
-          $source = @{ repository = 'aske312/nodera-client-pc'; tag = $plan.tag; tree = $plan.tree; version = $plan.version; verified_installer = $true }
-          $source | ConvertTo-Json | Set-Content -LiteralPath '.\dist\installers\release-source.json' -Encoding utf8
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Nodera-installer-${{ steps.plan.outputs.release_version }}
-          path: |
-            dist/installers/Nodera-Setup.exe
-            dist/installers/Nodera-Setup.exe.sha256
-            dist/installers/installer-check.json
-            dist/installers/release-source.json
-      - name: Create draft release for review
-        if: env.RELEASE_TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IS_PRERELEASE: ${{ steps.plan.outputs.prerelease }}
-        shell: pwsh
-        run: |
-          $baseTag = $env:RELEASE_TAG -replace '-rc\.[1-9][0-9]*$', ''
-          $notes = "docs/releases/$baseTag.md"
-          $releaseArguments = @('release', 'create', $env:RELEASE_TAG, '--draft', '--verify-tag', '--title', "Nodera $env:RELEASE_TAG")
-          if ($env:IS_PRERELEASE -eq 'true') { $releaseArguments += '--prerelease' }
-          if (Test-Path -LiteralPath $notes) {
-            $releaseArguments += @('--notes-file', $notes)
-          } else {
-            $releaseArguments += '--generate-notes'
-          }
-          $releaseArguments += @('dist/installers/Nodera-Setup.exe', 'dist/installers/Nodera-Setup.exe.sha256', 'dist/installers/release-source.json')
-          & gh @releaseArguments
-          if ($LASTEXITCODE -ne 0) { throw 'Draft release creation failed' }
+    - name: Require the requested source commit
+      env:
+        EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      run: if ($env:GITHUB_SHA -ne $env:EXPECTED_COMMIT -or $env:WORKSPACE_COORDINATOR_COMMIT -ne $env:EXPECTED_COORDINATOR_COMMIT)
+        { throw "Source or coordinator changed before dispatch" }
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+    - name: Verify the prepared Windows Python
+      run: python -c "import sys; assert sys.version_info[:2] == (3, 12)"
+    - name: Validate immutable release source and published candidate
+      id: plan
+      run: python scripts/validate_release.py
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+    - run: python -m venv .venv
+    - run: .venv\Scripts\python -m pip install -e ".[dev]"
+    - run: .venv\Scripts\python scripts/prepare_core.py
+    - run: .venv\Scripts\python -m ruff check .
+    - run: .venv\Scripts\python -m ruff format --check .
+    - run: .venv\Scripts\python -m pytest -vv -x --durations=10
+      timeout-minutes: 10
+      env:
+        QT_QPA_PLATFORM: offscreen
+    - name: Check installer compiler
+      shell: powershell
+      run: |
+        $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+        if (-not $compiler) { throw 'Verified local Inno Setup 6.7+ is required on the build runner' }
+    - run: .\scripts\build.ps1 -Installer -ReleaseVersion '${{ steps.plan.outputs.release_version }}'
+    - name: Verify frozen installer without installing
+      shell: powershell
+      run: |
+        $report = Join-Path $env:RUNNER_TEMP 'nodera-installer-check.json'
+        $process = Start-Process -FilePath '.\dist\installers\Nodera-Setup.exe' -ArgumentList @('--check-bundle', ('"' + $report + '"')) -WindowStyle Hidden -PassThru
+        if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Frozen installer verification timed out' }
+        if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+        if ($process.ExitCode -ne 0) { throw 'Frozen installer verification failed' }
+        if (-not (Test-Path -LiteralPath $report)) { throw 'Frozen installer did not produce its verification report' }
+        $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+        if (-not $result.ok -or -not $result.pro_keys_present) { throw 'Installer resources are incomplete' }
+        if ($result.identity.release_version -ne '${{ steps.plan.outputs.release_version }}') { throw 'Frozen release identity mismatch' }
+        Copy-Item -LiteralPath $report -Destination '.\dist\installers\installer-check.json'
+        $plan = Get-Content -LiteralPath 'release-plan.json' -Raw | ConvertFrom-Json
+        $source = @{ repository = 'aske312/nodera-client-pc'; tag = $plan.tag; tree = $plan.tree; version = $plan.version; verified_installer = $true }
+        $source | ConvertTo-Json | Set-Content -LiteralPath '.\dist\installers\release-source.json' -Encoding utf8
+    - name: Publish verified installer directly to Releases
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python "$env:WORKSPACE_RELEASE_TOOLS/publish_pc_release.py"
+run-name: Local ${{ github.workflow }} · ${{ inputs.expected_commit }} · ${{ inputs.runner_label }}
+env:
+  PYTHONUTF8: '1'
+  EXPECTED_COORDINATOR_COMMIT: ${{ inputs.coordinator_commit }}
