@@ -5,7 +5,6 @@ import os
 import socket
 import socketserver
 import struct
-import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -16,6 +15,7 @@ from pathlib import Path
 import httpx
 import pytest
 import yaml
+from PySide6.QtCore import QCoreApplication
 
 from nodera.bundled_core import bundled_location
 from nodera.channel_selection import receive_exact
@@ -222,7 +222,8 @@ def test_fetched_subscription_routes_real_requests_and_live_updates(tmp_path):
             core.apply_profile(replace(profile, config=direct))
             assert request("127.0.0.1") == "origin"
 
-            process = Path(sys.executable).name
+            # A Store Python venv launcher can differ from the actual Windows image.
+            process = Path(QCoreApplication.applicationFilePath()).name
             by_process = {**updated, "rules": [f"PROCESS-NAME,{process},A", "MATCH,REJECT"]}
             core.apply_profile(replace(profile, config=by_process))
             assert request("127.0.0.1") == "A"
