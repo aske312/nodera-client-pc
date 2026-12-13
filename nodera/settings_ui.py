@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from nodera.client_location import detect_client_location
+from nodera.client_reports import NOTICE_VERSION, preference_enabled
 from nodera.client_reports import supported as reports_supported
 from nodera.controls import ComboBox, CoordinateBox, NumberBox, Switch
 from nodera.locations import country, map_data
@@ -146,6 +147,16 @@ def build_settings(self):
         self.settings.update_hours,
     )
     setting(form, "Обновление подписок", self.update_interval)
+    self.subscription_transport_setting = selector(
+        [("Автоматически", "auto"), ("Прокси Windows", "windows"), ("Без HTTP-прокси", "direct")],
+        self.settings.subscription_transport,
+    )
+    setting(
+        form,
+        "Загрузка подписок",
+        self.subscription_transport_setting,
+        "Авто: через Nodera, локальный HTTP-прокси Windows или текущую сеть. PAC не выполняется.",
+    )
     general.addStretch()
 
     form, monitoring = paired_sections(network, "Локальная сеть", "Наблюдение за соединениями")
@@ -353,9 +364,10 @@ def refresh_report_settings(self, *, force=False):
     self.report_status.setVisible(pro)
     self.report_sharing.setEnabled(pro and reports_supported(profile))
     if force or identity != self.report_settings_profile_id:
-        self.report_sharing.setChecked(pro and self.settings.client_reports.get(identity) is True)
+        self.report_sharing.setChecked(pro and preference_enabled(self.settings, identity))
         self.report_settings_profile_id = identity
     refresh_report_status(self)
+    QTimer.singleShot(0, self.show_reporting_notice)
 
 
 def report_preferences(self):
@@ -373,12 +385,15 @@ def refresh_report_status(self):
         return
     if not reports_supported(profile):
         text = "Обновите подписку для передачи статистики."
-    elif self.settings.client_reports.get(profile.id) is not True:
+    elif not preference_enabled(self.settings, profile.id):
         text = "Выключено"
+    elif self.settings.client_reports_notice_version < NOTICE_VERSION:
+        text = "Ожидает показа уведомления"
     else:
         state, at = self.client_reporter.snapshot(profile.id)
         text = {
             "disabled": "Выключено",
+            "notice": "Ожидает показа уведомления",
             "waiting": "Ожидает подключения",
             "sent": f"Отправлено · {at}",
             "limited": "Отправка отложена сервером",

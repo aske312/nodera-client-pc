@@ -57,6 +57,120 @@ def observation(**changes):
     }
 
 
+def test_default_reporting_waits_for_disclosure_and_respects_a_saved_refusal(profile):
+    sent = threading.Event()
+    publisher = reports.ConnectionReporter(lambda *a, **kw: (sent.set() or "sent", 30))
+    settings = Settings()
+    try:
+        assert reports.enabled(profile, settings)
+        publisher.observe(profile, settings, 1, {}, observation())
+        assert publisher.thread is None and publisher.status == "notice"
+        settings = replace(settings, client_reports_notice_version=reports.NOTICE_VERSION)
+        publisher.observe(profile, settings, 1, {}, observation())
+        assert sent.wait(2)
+        publisher.observe(profile, settings, 1, {"upload": 12}, observation())
+        declined = replace(settings, client_reports={profile.id: False})
+        publisher.observe(profile, declined, 1, {}, observation())
+        assert publisher.pending is None and publisher.status == "disabled"
+        assert not reports.enabled(profile, declined)
+        assert not reports.enabled(replace(profile, pro_verification={}), settings)
+        assert not reports.enabled(replace(profile, reports_version=0), settings)
+    finally:
+        publisher.close()
+        if publisher.thread:
+            publisher.thread.join(2)
+
+
+def test_notice_is_visible_before_reporting_and_disable_is_immediate(profile, tmp_path):
+    app = QApplication.instance()
+    window = MainWindow(Store(tmp_path), Settings(), profile)
+    publisher = window.client_reporter
+    observed = []
+    publisher.sender = lambda *a, **kw: ("sent", 30)
+    original = window.report_client_state
+
+    def observe(*args, **kwargs):
+        if window.settings.client_reports_notice_version:
+            observed.append(window.reporting_notice.isVisible())
+        return original(*args, **kwargs)
+
+    window.report_client_state = observe
+    assert window.report_sharing.isChecked()
+    window.show_reporting_notice()  # Hidden/autostart windows cannot disclose yet.
+    assert window.settings.client_reports_notice_version == 0
+    assert getattr(window, "reporting_notice", None) is None
+    window.show()
+    app.processEvents()
+    notice = window.reporting_notice
+    assert notice.isVisible()
+    assert observed == [True]
+    assert window.store.load_settings().client_reports_notice_version == reports.NOTICE_VERSION
+    assert "ID устройства" in notice.message.text()
+    assert "Настройки → Сеть" in notice.message.text()
+    notice.disable_button.click()
+    assert not notice.isVisible() and not window.report_sharing.isChecked()
+    assert window.store.load_settings().client_reports[profile.id] is False
+    assert publisher.snapshot()[0] == "disabled"
+    window.close()
+    app.processEvents()
+
+
+def test_notice_is_not_repeated_and_links_to_the_actual_setting(profile, tmp_path):
+    app = QApplication.instance()
+    store = Store(tmp_path)
+    window = MainWindow(store, Settings(), profile)
+    window.show()
+    app.processEvents()
+    window.reporting_notice.settings_button.click()
+    assert window.stack.currentIndex() == 2
+    assert window.settings_tabs.currentIndex() == 1
+    assert not window.reporting_notice.isVisible()
+    window.close()
+    app.processEvents()
+    reopened = MainWindow(store, store.load_settings(), profile)
+    reopened.show()
+    app.processEvents()
+    assert getattr(reopened, "reporting_notice", None) is None
+    assert reopened.report_sharing.isChecked()
+    reopened.close()
+    app.processEvents()
+
+
+def test_previously_disabled_statistics_stay_disabled_without_a_notice(profile, tmp_path):
+    app = QApplication.instance()
+    settings = Settings(client_reports={profile.id: False})
+    window = MainWindow(Store(tmp_path), settings, profile)
+    window.show()
+    app.processEvents()
+    assert not window.report_sharing.isChecked()
+    assert getattr(window, "reporting_notice", None) is None
+    assert window.settings.client_reports_notice_version == 0
+    window.save_settings()
+    assert window.store.load_settings().client_reports[profile.id] is False
+    window.close()
+    app.processEvents()
+
+
+def test_failed_notice_persistence_keeps_reporting_blocked(profile, tmp_path, monkeypatch):
+    app = QApplication.instance()
+    window = MainWindow(Store(tmp_path), Settings(), profile)
+
+    def unavailable(settings):
+        raise OSError("read-only storage")
+
+    monkeypatch.setattr(window.store, "save_settings", unavailable)
+    window.show()
+    app.processEvents()
+    assert window.reporting_notice.isVisible()
+    assert window.settings.client_reports_notice_version == 0
+    assert "приостановлена" in window.reporting_notice.message.text()
+    window.report_client_state("connected", {"upload": 12})
+    assert window.client_reporter.thread is None
+    assert window.client_reporter.status == "notice"
+    window.close()
+    app.processEvents()
+
+
 def test_payload_projects_only_numeric_events_and_preserves_unknowns():
     events = [
         {
@@ -219,7 +333,7 @@ def test_capability_is_accepted_only_with_a_real_verified_pro_response():
     assert plain.reports_version == 0 and not reports.supported(plain)
 
 
-def test_worker_is_opt_in_bounded_changes_session_on_restart_and_discards_disabled_pending(profile):
+def test_worker_is_bounded_changes_session_on_restart_and_discards_disabled_pending(profile):
     sent, release = threading.Event(), threading.Event()
     values = []
 
@@ -230,7 +344,9 @@ def test_worker_is_opt_in_bounded_changes_session_on_restart_and_discards_disabl
         return "sent", 30
 
     publisher = reports.ConnectionReporter(sender)
-    settings = Settings()
+    settings = Settings(
+        client_reports_notice_version=reports.NOTICE_VERSION, client_reports={profile.id: False}
+    )
     try:
         publisher.observe(profile, settings, "core-1", {}, observation())
         assert publisher.thread is None
@@ -246,7 +362,11 @@ def test_worker_is_opt_in_bounded_changes_session_on_restart_and_discards_disabl
         publisher.observe(profile, settings, "core-2", {"upload": 0}, observation())
         assert publisher.pending[3]["session_id"] != values[0][1]["session_id"]
         publisher.observe(
-            profile, replace(settings, client_reports={}), "core-2", {}, observation()
+            profile,
+            replace(settings, client_reports={profile.id: False}),
+            "core-2",
+            {},
+            observation(),
         )
         assert publisher.pending is None
         release.set()
@@ -268,7 +388,9 @@ def test_unknown_delivery_uses_a_new_observation_not_an_automatic_replay(profile
         return "unknown", 30
 
     publisher = reports.ConnectionReporter(sender)
-    settings = Settings(client_reports={profile.id: True})
+    settings = Settings(
+        client_reports={profile.id: True}, client_reports_notice_version=reports.NOTICE_VERSION
+    )
     try:
         publisher.observe(profile, settings, 1, {}, observation())
         assert done.wait(2)
@@ -289,7 +411,9 @@ def test_unknown_delivery_uses_a_new_observation_not_an_automatic_replay(profile
 
 def test_core_restart_keeps_the_device_send_interval(profile):
     publisher = reports.ConnectionReporter(lambda *args, **kwargs: ("sent", 30))
-    settings = Settings(client_reports={profile.id: True})
+    settings = Settings(
+        client_reports={profile.id: True}, client_reports_notice_version=reports.NOTICE_VERSION
+    )
     try:
         publisher.observe(profile, settings, "first", {}, observation())
         with publisher.condition:
@@ -315,7 +439,9 @@ def test_late_rejection_does_not_block_a_refreshed_subscription(profile):
         return "sent", 30
 
     publisher = reports.ConnectionReporter(sender)
-    settings = Settings(client_reports={profile.id: True})
+    settings = Settings(
+        client_reports={profile.id: True}, client_reports_notice_version=reports.NOTICE_VERSION
+    )
     try:
         publisher.observe(profile, settings, 1, {"upload": 1}, observation())
         assert started.wait(2)
@@ -344,7 +470,9 @@ def test_late_rejection_does_not_block_a_refreshed_subscription(profile):
 
 
 def test_connected_window_waits_for_counters_and_cancels_on_subscription_denial(profile, tmp_path):
-    settings = Settings(client_reports={profile.id: True})
+    settings = Settings(
+        client_reports={profile.id: True}, client_reports_notice_version=reports.NOTICE_VERSION
+    )
     window = MainWindow(Store(tmp_path), settings, profile)
     sent = []
 
@@ -418,7 +546,12 @@ def test_active_subscription_switch_does_not_apply_a_previous_profiles_unsaved_c
     second = replace(profile, id="other-local-profile", name="Other PRO")
     library = ProfileLibrary([profile, second], profile.id)
     window = MainWindow(
-        Store(tmp_path), Settings(client_reports={profile.id: True}), profile, library=library
+        Store(tmp_path),
+        Settings(
+            client_reports={profile.id: True}, client_reports_notice_version=reports.NOTICE_VERSION
+        ),
+        profile,
+        library=library,
     )
     monkeypatch.setattr(window, "report_client_state", lambda *args, **kwargs: None)
     assert window.report_sharing.isChecked()
@@ -426,7 +559,7 @@ def test_active_subscription_switch_does_not_apply_a_previous_profiles_unsaved_c
     window.library.active_id = second.id
     window.profile = second
     window.refresh_profile()
-    assert not window.report_sharing.isChecked()
+    assert window.report_sharing.isChecked()
     window.save_settings()
-    assert window.store.load_settings().client_reports == {profile.id: True, second.id: False}
+    assert window.store.load_settings().client_reports == {profile.id: True, second.id: True}
     window.close()

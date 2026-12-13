@@ -154,6 +154,8 @@ class Store:
                 or type(settings.client_location_attempted) is not bool
                 or not valid_preferences(settings.channel_preferences)
                 or not isinstance(settings.client_reports, dict)
+                or type(settings.client_reports_notice_version) is not int
+                or not 0 <= settings.client_reports_notice_version <= 2147483647
                 or any(
                     not isinstance(key, str) or type(value) is not bool
                     for key, value in settings.client_reports.items()
@@ -162,6 +164,7 @@ class Store:
                 or type(settings.tun_mtu) is not int
                 or not (settings.tun_mtu == 0 or 1280 <= settings.tun_mtu <= 9000)
                 or settings.ipv6_mode not in ("profile", "on", "off")
+                or settings.subscription_transport not in ("auto", "direct", "windows")
             ):
                 raise ValueError
             if migrated_core or migrated_mode or migrated_tray:

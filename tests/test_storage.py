@@ -7,6 +7,20 @@ from nodera.models import ClientError, Profile
 from nodera.storage import Store, data_directory
 
 
+@pytest.mark.parametrize("value", [True, None, [], {}, "socks", "http://secret"])
+def test_invalid_subscription_transport_is_rejected(tmp_path, value):
+    (tmp_path / "settings.json").write_text(json.dumps({"subscription_transport": value}))
+    with pytest.raises(ClientError):
+        Store(tmp_path).load_settings()
+
+
+@pytest.mark.parametrize("value", [True, None, [], {}, "1", -1])
+def test_invalid_statistics_notice_version_is_rejected(tmp_path, value):
+    (tmp_path / "settings.json").write_text(json.dumps({"client_reports_notice_version": value}))
+    with pytest.raises(ClientError):
+        Store(tmp_path).load_settings()
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows data directories")
 def test_development_data_is_separate_from_installed_client(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))

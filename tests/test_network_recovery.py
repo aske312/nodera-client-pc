@@ -99,6 +99,10 @@ def test_interface_snapshot_ignores_own_tun_and_ipv6_privacy_rotation():
     down = interface("Ethernet", 3, ["10.0.0.2"], False)
     assert interface_signature([first, own, down]) == interface_signature([second])
     assert not interface_signature([own, down])
+    # Other VPN adapters must trigger recovery when they appear/disappear.
+    foreign = interface("Wintun", 4, ["10.88.0.2"])
+    other = interface("Mihomo", 5, ["10.89.0.2"])
+    assert interface_signature([own, foreign, other]) == ((4, ("10.88.0.2",)), (5, ("10.89.0.2",)))
 
 
 def test_recovery_soft_success_preserves_core_and_selectors(

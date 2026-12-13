@@ -31,6 +31,9 @@ def test_switches_and_advanced_settings_are_saved_and_applied(tmp_path):
     window.flow_history_setting.setCurrentIndex(window.flow_history_setting.findData(15))
     window.connection_log_size.setCurrentIndex(window.connection_log_size.findData(16))
     window.log_save_check.setChecked(False)
+    window.subscription_transport_setting.setCurrentIndex(
+        window.subscription_transport_setting.findData("direct")
+    )
     window.client_country_setting.setCurrentIndex(window.client_country_setting.findData("DE"))
     window.save_settings()
     settings = Store(tmp_path).load_settings()
@@ -38,6 +41,7 @@ def test_switches_and_advanced_settings_are_saved_and_applied(tmp_path):
     assert settings.client_point["code"] == "DE"
     assert settings.close_to_tray
     assert settings.auto_connect
+    assert settings.subscription_transport == "direct"
     assert window.flow_monitor.retention_seconds == 900
     assert not window.core.trace.persist and window.core.connection_log.journal.persist
     assert window.core.connection_log.journal.max_bytes == 16 * 1024 * 1024

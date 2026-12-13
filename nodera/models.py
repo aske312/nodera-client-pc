@@ -87,6 +87,7 @@ class Settings:
     tun_stack: str = "profile"
     tun_mtu: int = 0
     ipv6_mode: str = "profile"
+    subscription_transport: str = "auto"
     close_to_tray: bool = True
     auto_connect: bool = False
     tray_behavior_version: int = 1
@@ -100,3 +101,4 @@ class Settings:
     client_location_attempted: bool = False
     channel_preferences: dict[str, dict[str, Any]] = field(default_factory=dict)
     client_reports: dict[str, bool] = field(default_factory=dict)
+    client_reports_notice_version: int = 0

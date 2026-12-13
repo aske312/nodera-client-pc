@@ -16,6 +16,15 @@ from nodera.pro_provenance import is_verified_profile
 from nodera.subscription import validate_url
 
 INTERVAL = 30
+NOTICE_VERSION = 1
+
+
+def preference_enabled(settings, profile_id):
+    return settings.client_reports.get(profile_id, True) is True
+
+
+def enabled(profile, settings):
+    return bool(supported(profile) and preference_enabled(settings, profile.id))
 
 
 def supported(profile):
@@ -172,19 +181,18 @@ class ConnectionReporter:
         self.sent_at = None
 
     def observe(self, profile, settings, epoch, counters, diagnostics, events=(), *, proxy=None):
-        enabled = bool(
-            profile and settings.client_reports.get(profile.id) is True and supported(profile)
-        )
+        active = enabled(profile, settings)
+        notified = settings.client_reports_notice_version >= NOTICE_VERSION
         with self.condition:
             if self.closed:
                 return
-            if not enabled:
+            if not active or not notified:
                 self.generation += 1
                 self.pending = None
                 self.key = None
                 self.target = None
                 self.blocked = None
-                self.status = "disabled"
+                self.status = "notice" if active else "disabled"
                 self.condition.notify_all()
                 return
             if diagnostics["state"] == "disconnected" and self.key is None:

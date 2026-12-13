@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -183,3 +185,60 @@ def test_broken_compressed_body_is_reported_without_crashing():
                 )
             ),
         )
+
+
+@pytest.mark.parametrize(
+    "events,phase,message",
+    [
+        (["connection.connect_tcp.started"], "dns_tcp", "DNS"),
+        (["connection.start_tls.started"], "tls", "TLS"),
+        (["http11.receive_response_headers.started"], "headers", "не ответил"),
+    ],
+)
+def test_timeout_identifies_transport_stage_without_logging_trace_payload(events, phase, message):
+    logs = []
+
+    async def stalled(request):
+        for event in events:
+            await request.extensions["trace"](event, {"request": request, "secret": "PRIVATE"})
+        raise httpx.ConnectTimeout("PRIVATE_TOKEN", request=request)
+
+    with pytest.raises(ClientError, match=message):
+        fetch_profile(
+            "https://example.test/PRIVATE_TOKEN",
+            "P",
+            "PRIVATE_DEVICE",
+            httpx.MockTransport(stalled),
+            log=lambda message, level="info": logs.append(message),
+        )
+    assert any(f"phase={phase}" in value for value in logs)
+    assert "PRIVATE" not in " ".join(logs)
+
+
+def test_total_deadline_cancels_a_stalled_download(monkeypatch):
+    monkeypatch.setattr("nodera.subscription.FETCH_DEADLINE", 0.05)
+    closed = []
+    logs = []
+
+    class Trickle(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            while True:
+                await asyncio.sleep(0.01)
+                yield b" "
+
+        async def aclose(self):
+            closed.append(True)
+
+    async def stalled(request):
+        return httpx.Response(200, stream=Trickle())
+
+    with pytest.raises(ClientError, match="тайм-ауту"):
+        fetch_profile(
+            "https://example.test/PRIVATE_TOKEN",
+            "P",
+            "id",
+            httpx.MockTransport(stalled),
+            log=lambda message, level="info": logs.append(message),
+        )
+    assert closed == [True]
+    assert any("subscription_failed phase=body" in value for value in logs)

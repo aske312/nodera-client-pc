@@ -28,6 +28,7 @@ from nodera.profile_view import (
     subscription_notice,
 )
 from nodera.subscription import SubscriptionUnavailable, fetch_profile
+from nodera.subscription_network import subscription_proxy
 from nodera.widgets import AddProfileButton, label
 
 
@@ -109,13 +110,17 @@ class ProfilesMixin:
         return self.profile
 
     def fetch_subscription(self, url, name):
-        proxy = (
+        bootstrap = (
             getattr(self, "subscription_proxy", None)
             if not self.connected or getattr(self.core, "demo", False) is True
             else None
         )
-        if self.connected and not self.session_tun and self.core.mixed_port:
-            proxy = f"http://127.0.0.1:{self.core.mixed_port}"
+        proxy = subscription_proxy(
+            url,
+            getattr(self.settings, "subscription_transport", "auto"),
+            bootstrap=bootstrap,
+            core_port=self.core.mixed_port if self.connected else None,
+        )
         existing = next((p for p in self.library.profiles if p.url == url.strip()), None)
         return fetch_profile(
             url,

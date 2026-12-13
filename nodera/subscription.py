@@ -1,3 +1,4 @@
+import asyncio
 import json
 import math
 import time
@@ -10,11 +11,59 @@ import yaml
 from nodera import __version__
 from nodera.bundled_core import core_manifest
 from nodera.device_info import windows_identity
-from nodera.journal import redact
 from nodera.models import ClientError, Profile
 from nodera.pro_provenance import new_nonce, verification_record, verify_proof
 
 MAX_CONFIG_BYTES = 4 * 1024 * 1024
+FETCH_DEADLINE = 45
+
+
+class _AsyncStream(httpx.AsyncByteStream):
+    def __init__(self, response):
+        self.response = response
+
+    async def __aiter__(self):
+        for chunk in self.response.stream:
+            yield chunk
+
+    async def aclose(self):
+        self.response.close()
+
+
+class _AsyncTransport(httpx.AsyncBaseTransport):
+    """Keep the explicit synchronous transport hook used by offline consumers."""
+
+    def __init__(self, transport, trace):
+        self.transport = transport
+        self.trace = trace
+
+    async def handle_async_request(self, request):
+        if isinstance(self.transport, httpx.AsyncBaseTransport):
+            response = await self.transport.handle_async_request(request)
+        else:
+            sync_request = httpx.Request(
+                request.method,
+                request.url,
+                headers=request.headers,
+                stream=request.stream,
+                extensions={**request.extensions, "trace": self.trace},
+            )
+            response = self.transport.handle_request(sync_request)
+        if isinstance(response.stream, httpx.AsyncByteStream):
+            return response
+        return httpx.Response(
+            response.status_code,
+            headers=response.headers,
+            stream=_AsyncStream(response),
+            extensions=response.extensions,
+        )
+
+    async def aclose(self):
+        if isinstance(self.transport, httpx.AsyncBaseTransport):
+            await self.transport.aclose()
+        else:
+            self.transport.close()
+
 
 ACCESS_MESSAGES = {
     "missing": "Подписка удалена или ссылка недействительна. Получите новую ссылку у поставщика.",
@@ -30,14 +79,14 @@ class SubscriptionUnavailable(ClientError):
         super().__init__(ACCESS_MESSAGES[state])
 
 
-def subscription_rejection(response):
+async def subscription_rejection(response):
     if response.status_code in {404, 410}:
         return SubscriptionUnavailable("missing")
     if response.status_code != 403:
         return None
     # Only recognize known reasons; never display an arbitrary server error body.
     body = bytearray()
-    for chunk in response.iter_bytes(chunk_size=1024):
+    async for chunk in response.aiter_bytes(chunk_size=1024):
         body.extend(chunk)
         if len(body) > 4096:
             return SubscriptionUnavailable("denied")
@@ -180,10 +229,53 @@ def fetch_profile(
     expected_public_key=None,
     core_version=None,
 ) -> Profile:
+    # Called by the existing Qt worker. AnyIO's async TCP backend races IPv6/IPv4
+    # (Happy Eyeballs), without replaying the HTTP request or changing TLS/SNI.
+    return asyncio.run(
+        _fetch_profile(
+            url,
+            name,
+            device_id,
+            transport,
+            proxy=proxy,
+            log=log,
+            expected_public_key=expected_public_key,
+            core_version=core_version,
+        )
+    )
+
+
+async def _fetch_profile(
+    url, name, device_id, transport, *, proxy, log, expected_public_key, core_version
+):
     url = validate_url(url)
     started = time.monotonic()
     phase = "connect"
     emit = log or (lambda message, level="info": None)
+    tls_ready = False
+
+    def observe(event, info):
+        nonlocal phase, tls_ready
+        if event == "connection.connect_tcp.started":
+            phase = "dns_tcp"
+        elif event in {"connection.start_tls.started", "proxy.start_tls.started"}:
+            phase = "tls"
+        elif event in {"connection.start_tls.complete", "proxy.start_tls.complete"}:
+            tls_ready = True
+        elif event == "http11.send_request_headers.started":
+            phase = "proxy" if proxy and not tls_ready else "request"
+        elif event == "http11.receive_response_headers.started":
+            phase = "proxy" if proxy and not tls_ready else "headers"
+        else:
+            return
+        # Trace payloads contain the secret request URL and headers: log only stages.
+        emit(
+            f"event=subscription_network phase={phase} elapsed_ms={int((time.monotonic() - started) * 1000)}"
+        )
+
+    async def trace(event, info):
+        observe(event, info)
+
     emit(
         f"event=subscription_fetch_started host={urlsplit(url).hostname} via_proxy={proxy is not None}"
     )
@@ -203,19 +295,26 @@ def fetch_profile(
         "X-Subscription-Nonce": nonce,
     }
     try:
-        with httpx.Client(
-            timeout=httpx.Timeout(30, connect=10),
-            follow_redirects=False,
-            trust_env=False,
-            transport=transport,
-            proxy=proxy,
-        ) as client:
-            with client.stream("GET", url, headers=headers) as response:
+        async with (
+            asyncio.timeout(FETCH_DEADLINE),
+            httpx.AsyncClient(
+                timeout=httpx.Timeout(30, connect=10),
+                follow_redirects=False,
+                trust_env=False,
+                transport=_AsyncTransport(transport, observe)
+                if isinstance(transport, httpx.BaseTransport)
+                else transport,
+                proxy=proxy,
+            ) as client,
+        ):
+            async with client.stream(
+                "GET", url, headers=headers, extensions={"trace": trace}
+            ) as response:
                 phase = "response"
                 emit(
                     f"event=subscription_response status={response.status_code} elapsed_ms={int((time.monotonic() - started) * 1000)}"
                 )
-                rejection = subscription_rejection(response)
+                rejection = await subscription_rejection(response)
                 if rejection:
                     raise rejection
                 if response.is_redirect:
@@ -229,7 +328,7 @@ def fetch_profile(
                     )
                 phase = "body"
                 content = bytearray()
-                for chunk in response.iter_bytes():
+                async for chunk in response.aiter_bytes():
                     content.extend(chunk)
                     if len(content) > MAX_CONFIG_BYTES:
                         raise ClientError("Конфигурация превышает допустимые 4 МБ.")
@@ -286,14 +385,22 @@ def fetch_profile(
     except ClientError:
         emit(f"event=subscription_failed phase={phase} type=ClientError", "warning")
         raise
-    except httpx.TimeoutException as exc:
+    except (httpx.TimeoutException, TimeoutError) as exc:
         emit(
-            f"event=subscription_failed phase={phase} type={type(exc).__name__} detail={redact(str(exc), (url,))}",
+            f"event=subscription_failed phase={phase} type={type(exc).__name__}",
             "warning",
         )
-        raise ClientError(
-            "Сервер подписки не ответил вовремя. Сохранённая подписка не изменена."
-        ) from exc
+        reason = {
+            "connect": "Не удалось установить соединение с сервером подписки вовремя.",
+            "dns_tcp": "Истекло время разрешения DNS или подключения к серверу подписки.",
+            "tls": "Истекло время TLS-соединения с сервером подписки.",
+            "proxy": "Локальный прокси не установил соединение с сервером подписки вовремя.",
+            "request": "Не удалось отправить запрос подписки вовремя.",
+            "headers": "Сервер подписки не ответил вовремя.",
+            "response": "Сервер подписки не передал ответ вовремя.",
+            "body": "Загрузка подписки прервалась по тайм-ауту.",
+        }.get(phase, "Истекло время загрузки подписки.")
+        raise ClientError(reason + " Сохранённая подписка не изменена.") from exc
     except httpx.HTTPStatusError as exc:
         emit(
             f"event=subscription_failed phase={phase} status={exc.response.status_code}", "warning"
@@ -308,7 +415,7 @@ def fetch_profile(
         ) from exc
     except httpx.HTTPError as exc:
         emit(
-            f"event=subscription_failed phase={phase} type={type(exc).__name__} detail={redact(str(exc), (url,))}",
+            f"event=subscription_failed phase={phase} type={type(exc).__name__}",
             "warning",
         )
         raise ClientError(

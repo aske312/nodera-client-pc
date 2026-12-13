@@ -36,7 +36,7 @@ def test_dev_proxy_requires_explicit_option():
     [
         (False, False, "http://127.0.0.1:7890"),
         (True, False, "http://127.0.0.1:12345"),
-        (True, True, None),
+        (True, True, "http://127.0.0.1:12345"),
     ],
 )
 def test_subscription_uses_bootstrap_proxy_only_before_connection(

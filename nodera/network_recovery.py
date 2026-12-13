@@ -21,7 +21,7 @@ def interface_signature(interfaces=None):
         ):
             continue
         name = interface.humanReadableName().casefold()
-        if any(token in name for token in ("nodera", "mihomo", "wintun")):
+        if name == "nodera":
             continue
         addresses = []
         for entry in interface.addressEntries():

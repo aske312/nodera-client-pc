@@ -34,7 +34,8 @@ from PySide6.QtWidgets import (
 )
 
 from nodera.chrome import FramelessWindowMixin
-from nodera.client_reports import ConnectionReporter
+from nodera.client_reports import NOTICE_VERSION, ConnectionReporter
+from nodera.client_reports import enabled as reports_enabled
 from nodera.core import Core, is_admin
 from nodera.dialogs import RouteDialog
 from nodera.elevation import launch_admin
@@ -50,6 +51,7 @@ from nodera.presentation import PresentationMixin
 from nodera.profile_view import effective_tun, policy_view
 from nodera.profile_view import format_bytes as size_text
 from nodera.profiles_ui import ProfilesMixin
+from nodera.reporting_ui import ReportingMixin
 from nodera.routes import route_for_node
 from nodera.server_assets import node_countries
 from nodera.theme import STYLE as STYLE
@@ -79,6 +81,7 @@ class Task(QThread):
 
 
 class MainWindow(
+    ReportingMixin,
     FramelessWindowMixin,
     ProfilesMixin,
     WorkbenchMixin,
@@ -1320,7 +1323,10 @@ class MainWindow(
         ):
             profile = None
         state = state or ("connected" if self.connected else "disconnected")
-        if profile is None or self.settings.client_reports.get(profile.id) is not True:
+        if (
+            not reports_enabled(profile, self.settings)
+            or self.settings.client_reports_notice_version < NOTICE_VERSION
+        ):
             self.client_reporter.observe(
                 profile, self.settings, None, {}, {"state": state, "mode": "proxy"}
             )
