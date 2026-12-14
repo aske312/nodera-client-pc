@@ -71,8 +71,13 @@ jobs:
       shell: powershell
       run: |
         $report = Join-Path $env:RUNNER_TEMP 'nodera-installer-check.json'
-        $process = Start-Process -FilePath '.\dist\installers\Nodera-Setup.exe' -ArgumentList @('--check-bundle', ('"' + $report + '"')) -WindowStyle Hidden -PassThru
+        $previousCompatibility = $env:__COMPAT_LAYER
+        try {
+          $env:__COMPAT_LAYER = 'RunAsInvoker'
+          $process = Start-Process -FilePath '.\dist\installers\Nodera-Setup.exe' -ArgumentList @('--check-bundle', ('"' + $report + '"')) -WindowStyle Hidden -PassThru
+        } finally { $env:__COMPAT_LAYER = $previousCompatibility }
         if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Frozen installer verification timed out' }
+        $process.Refresh()
         if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
         if ($process.ExitCode -ne 0) { throw 'Frozen installer verification failed' }
         if (-not (Test-Path -LiteralPath $report)) { throw 'Frozen installer did not produce its verification report' }
