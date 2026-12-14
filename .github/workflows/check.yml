@@ -7,7 +7,7 @@ name: Windows checks
         type: boolean
         default: false
       expected_commit:
-        description: Exact checked source commit; supplied by 312.net release coordinator
+        description: Exact checked source commit; supplied by local release coordinator
         type: string
         required: true
       runner_label:
@@ -15,7 +15,7 @@ name: Windows checks
         type: string
         required: true
       coordinator_commit:
-        description: Verified 312.net coordinator commit
+        description: Verified local coordinator commit
         type: string
         required: true
 permissions:
