@@ -1,0 +1,98 @@
+[🏠 Nodera Client PC](../README.md) · [📚 Documentation / Документация](README.md)
+
+---
+
+# Verified PRO subscription / Подтверждённая подписка PRO
+
+[English](#en) · [Русский](#ru)
+
+## EN
+
+Import your provider's HTTPS Mihomo subscription URL. Nodera sends a fresh
+`X-Subscription-Nonce` and verifies the Ed25519 `X-Subscription-Proof` before
+parsing YAML. A valid proof grants the PRO badge and pins the server public key
+to that saved subscription. Names, domains and YAML markers alone are insufficient.
+
+First trust uses the user-selected HTTPS endpoint. There is no central server
+registry or licence check. After pinning, missing/invalid proofs or a changed
+key block refresh and preserve the previous accepted profile. Restore the
+server's original key from backup; intentional identity replacement requires
+a separate reimport. Redirects are rejected: use the final HTTPS URL.
+
+The contract is implemented by `api/subscription_signing.py` in `pro-panel`:
+Ed25519 v1, base64url payload/signature, exact body and full-URL hashes, nonce,
+key ID, issue/expiry times, a 300-second lifetime and 30-second future-clock
+tolerance. The private key stays on the server. Legacy trusted public keys are
+retained for compatibility.
+
+The verification record and public key use Windows DPAPI protection and bind
+to the URL and normalized configuration. The last accepted copy remains
+verified offline; expiry limits acceptance of a network response, not offline
+use. Local device settings/rules are separate. The proof establishes response
+integrity and continuity of the chosen server identity, not its operator's
+licence, executable code or availability.
+
+## RU
+
+Пользователь добавляет обычную HTTPS-ссылку. При добавлении и обновлении Nodera
+отправляет новый случайный `X-Subscription-Nonce` и проверяет `X-Subscription-Proof`
+до разбора YAML. Подтверждённая подписка получает метку PRO на главной странице,
+странице подключений и в библиотеке.
+
+Домен, название профиля, поля YAML и `X-Subscription-Source: pro` сами по себе
+не подтверждают подписку. При первом импорте отсутствие или ошибка подписи оставляет
+обычный профиль без метки. После закрепления ключа ошибка проверки блокирует
+обновление и сохраняет прежнюю конфигурацию.
+
+## Автоматическая настройка сервера
+
+Каждая PRO-установка создаёт собственный Ed25519-ключ при штатной установке Mihomo
+или обновлении приложения. Закрытый файл `/etc/vps-control/subscription-signing.pem`
+имеет права `0600`, хранится вне релизного каталога и сохраняется при обновлениях.
+Повторная подготовка проверяет существующий ключ; повреждённый ключ не заменяется.
+Для собственного пути поддерживается `PRO_SUBSCRIPTION_SIGNING_KEY` в окружении
+менеджера. Закрытый ключ не передаётся в ссылке, заголовках, YAML или клиенте.
+
+Сервер отдаёт публичные 32 байта в `X-Subscription-Public-Key` (base64url без padding).
+При первом импорте Nodera получает ключ по проверенному TLS-соединению к HTTPS-адресу,
+который добавил пользователь, и проверяет подпись ответа. Домен может быть любым;
+списка разрешённых доменов и отдельного центра регистрации нет.
+
+Подтверждённый ключ закрепляется за сохранённой подпиской. Существующая HTTPS-ссылка
+продолжает работать: при следующем успешном обновлении подписанного ответа она
+получит метку PRO. Вводить ключи или менять ссылку вручную не требуется.
+
+Следующие обновления принимаются только с тем же ключом. Смена ключа, удаление подписи
+или повреждённый ответ сохраняют прежний профиль и сообщают об ошибке. При утрате
+серверного ключа следует восстановить его из резервной копии. Намеренная замена
+идентичности сервера требует отдельного повторного импорта, а не автоматического доверия.
+
+## Контракт
+
+Контракт совместим с `api/subscription_signing.py` проекта `pro-panel`:
+
+- Ed25519, версия 1, payload и подпись в base64url без padding через точку.
+- Подписаны `ASCII("vps-control/pro-subscription/v1") + 0x00 + payload_bytes`.
+- Проверяются `source=pro`, `alg=Ed25519`, `v=1`, `kid` (SHA-256 публичного ключа),
+  SHA-256 точных байтов тела и полного URL запроса, nonce, `iat` и `exp`.
+- Срок подписи ровно 300 секунд; допустимое опережение часов сервера — 30 секунд.
+- Перенаправления не выполняются: пользователь указывает конечный HTTPS-адрес.
+
+Старые заранее доверенные ключи из `nodera/resources/pro-trusted-keys.json`
+поддерживаются для совместимости с ответами без нового заголовка.
+
+## Сохранение результата
+
+Запись проверки и публичный ключ сервера хранятся вместе с профилем под защитой
+Windows DPAPI. Запись привязана к URL, нормализованной конфигурации и ключу.
+Копирование её на другой URL или конфигурацию не переносит подтверждение.
+
+При перезапуске без сети сохраняется результат проверки последней загруженной копии.
+Пятиминутный срок ограничивает приём сетевого ответа, а не использование уже
+проверенной копии. Локальные правила и настройки устройства хранятся отдельно.
+
+Проверка подтверждает непрерывность идентичности выбранного сервера и целостность
+конфигурации. Первое доверие опирается на HTTPS и ссылку, добавленную пользователем.
+Это не централизованная проверка лицензии, издателя или исполняемого серверного кода:
+владелец другого HTTPS-сервера также может реализовать этот открытый протокол.
+Проверка не запрещает владельцу копировать собственную ссылку.
