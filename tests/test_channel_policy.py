@@ -163,7 +163,10 @@ def test_selection_probes_all_matching_channels_and_limits_the_best(tmp_path, mo
 
 def test_empty_filter_does_not_start_core_or_prepare_server(tmp_path, monkeypatch):
     p = Profile(
-        "PRO", "https://subscription.example/s/test", {"proxies": [{"name": "ss", "type": "ss"}]}, ""
+        "PRO",
+        "https://subscription.example/s/test",
+        {"proxies": [{"name": "ss", "type": "ss"}]},
+        "",
     )
     monkeypatch.setattr(channels, "request_candidates", lambda *a, **k: (p.config, "v1"))
     monkeypatch.setattr(channels, "physical_interface", lambda **_: (1, "192.0.2.1", "Ethernet"))

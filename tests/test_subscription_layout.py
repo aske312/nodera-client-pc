@@ -212,7 +212,7 @@ def test_manual_ip_check_discards_results_for_changed_endpoint(tmp_path, monkeyp
     "url,expected",
     [
         ("https://subscription.example/s/test", False),
-        ("https://subscription.example:443/s/test", False),
+        ("https://SUBSCRIPTION.EXAMPLE:443/s/test", False),
         ("https://subscription.example.example.com/s/test", False),
         ("https://example.com/subscription.example", False),
         ("https://subscription.example@example.com/s/test", False),

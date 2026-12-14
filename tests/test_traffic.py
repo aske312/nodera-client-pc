@@ -1,6 +1,6 @@
 """Offline traffic tests: client -> Mihomo -> proxy server -> HTTPS origin.
 
-The certificate and private key in fixtures are public test credentials only.
+The certificate and private key are created temporarily for this test process.
 No Internet, Windows proxy changes, or TUN routes are used by these tests.
 """
 
@@ -14,7 +14,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
 
 import httpx
 import pytest
@@ -24,9 +23,10 @@ from nodera.bundled_core import bundled_location
 from nodera.core import CREATE_FLAGS, Core, runtime_config
 from nodera.geodata import prepare_session_geodata
 from nodera.models import ClientError, Profile, Settings
+from tests.local_tls import certificates
 from tests.loopback import ThreadingHTTPServer, ThreadingTCPServer, relay_connections
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = certificates()
 
 
 @contextmanager

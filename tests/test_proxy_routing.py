@@ -12,20 +12,21 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
 
 import pytest
 
 from nodera.bundled_core import bundled_location
 from nodera.core import Core
 from nodera.models import ClientError, Profile, Settings
+from tests.local_tls import certificates
 from tests.loopback import ThreadingHTTPServer, ThreadingTCPServer, relay_connections
 from tests.test_traffic import Gateway, serving
 
 pytestmark = pytest.mark.skipif(
     os.name != "nt" or not bundled_location().is_file(), reason="Windows core"
 )
-FIXTURES = Path(__file__).parent / "fixtures"
+
+FIXTURES = certificates()
 HOSTS = {name + ".test": "127.0.0.1" for name in ("direct", "proxied", "blocked", "other")}
 
 

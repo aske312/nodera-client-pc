@@ -354,5 +354,8 @@ def test_subscription_refresh_after_restart_cannot_import_unaccepted_server_prof
 
     with pytest.raises(ClientError, match="ожидающий решения"):
         fetch_profile(
-            "https://subscription.example/s/test", "PRO", "pc", transport=httpx.MockTransport(handle)
+            "https://subscription.example/s/test",
+            "PRO",
+            "pc",
+            transport=httpx.MockTransport(handle),
         )

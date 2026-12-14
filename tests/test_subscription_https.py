@@ -7,7 +7,6 @@ import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
 
 import httpx
 import pytest
@@ -16,12 +15,14 @@ from anyio._backends._asyncio import AsyncIOBackend
 from nodera.models import ClientError
 from nodera.profile_view import is_pro_subscription
 from nodera.subscription import fetch_profile
+from tests.local_tls import certificates
 from tests.loopback import ThreadingHTTPServer, ThreadingTCPServer
 from tests.test_pro_provenance import signer as signer
 from tests.test_traffic import Gateway
 
 YAML = b"proxies: [{name: test, type: ss, server: example.test, port: 443}]"
-FIXTURES = Path(__file__).parent / "fixtures"
+
+FIXTURES = certificates()
 
 
 @contextmanager
