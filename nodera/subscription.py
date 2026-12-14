@@ -356,6 +356,11 @@ async def _fetch_profile(
                         "Не удалось подтвердить прежний ключ сервера подписки. Текущая подписка сохранена."
                     )
                 config = parse_config(bytes(content))
+                from nodera.profile_view import subscription_notice
+
+                notice = subscription_notice(Profile(name, str(response.url), config, ""))
+                if notice:
+                    emit("event=subscription_partial reason=relay_not_verified", "warning")
                 pro_verification = (
                     verification_record(
                         claims, config, public_key=public_key or expected_public_key

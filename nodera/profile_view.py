@@ -99,6 +99,23 @@ def subscription_access_state(profile: Profile | None, now: float | None = None)
 
 def subscription_notice(profile: Profile | None, now: float | None = None, *, short=False) -> str:
     state = subscription_access_state(profile, now)
+    if not state and profile:
+        partial = profile.config.get("x-nodera-subscription")
+        if (
+            isinstance(partial, dict)
+            and type(partial.get("version")) is int
+            and partial["version"] == 1
+            and partial.get("reason") == "relay_not_verified"
+            and type(partial.get("omitted-channels")) is int
+            and 0 < partial["omitted-channels"] <= 4096
+        ):
+            count = partial["omitted-channels"]
+            return (
+                f"Недоступно каналов: {count}."
+                if short
+                else f"Подписка загружена частично: недоступно каналов — {count}. "
+                "Поставщик должен восстановить Relay. Доступные каналы сохранены."
+            )
     if short:
         return {
             "missing": "Подписка удалена или неверная ссылка.",

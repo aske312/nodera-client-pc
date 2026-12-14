@@ -74,6 +74,30 @@ def test_signed_response_is_verified_and_saved_for_offline_use(signer, tmp_path)
     assert is_pro_subscription(replace(restored, updated_at="2020-01-01T00:00:00Z"))
 
 
+def test_partial_delivery_notice_is_covered_by_signature_and_saved_offline(signer, tmp_path):
+    from nodera.profile_view import subscription_notice
+
+    body = YAML + (
+        b"x-nodera-subscription:\n  version: 1\n  reason: relay_not_verified\n"
+        b"  omitted-channels: 2\n"
+    )
+
+    def handle(request):
+        proof = signer(body, str(request.url), request.headers["x-subscription-nonce"])
+        return httpx.Response(200, content=body, headers={"X-Subscription-Proof": proof})
+
+    profile = fetch_profile(URL, "Subscription", "device", httpx.MockTransport(handle))
+    assert is_pro_subscription(profile)
+    assert "2" in subscription_notice(profile)
+    store = Store(tmp_path)
+    store.save_profile(profile)
+    restored = store.load_library().active
+    assert is_pro_subscription(restored)
+    assert subscription_notice(restored) == subscription_notice(profile)
+    restored.config["x-nodera-subscription"]["omitted-channels"] = 1
+    assert not is_pro_subscription(restored)
+
+
 @pytest.mark.parametrize(
     "claims",
     [
