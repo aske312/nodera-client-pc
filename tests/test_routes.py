@@ -1,3 +1,5 @@
+import pytest
+
 from nodera.geolocation import endpoint_rows
 from nodera.locations import active_locations, infer_country
 from nodera.models import Profile
@@ -154,3 +156,95 @@ def test_editor_shows_full_dialer_chain_and_manual_chain_is_not_prepended_twice(
         {"role": item["role"], "country": item["country"]} for item in route
     ]
     assert [item["country"] for item in route_for_node(profile, "Frankfurt")] == ["FI", "DE"]
+
+
+def protected_awg_profile():
+    name = "5 · AmneziaWG · UDP · Relay: Germany"
+    helper = "__312_transport_test"
+    return Profile(
+        "P",
+        "",
+        {
+            "proxies": [
+                {
+                    "name": name,
+                    "type": "wireguard",
+                    "server": "192.0.2.10",
+                    "port": 33000,
+                    "dialer-proxy": helper,
+                    "amnezia-wg-option": {"jc": 1},
+                },
+                {"name": helper, "type": "hysteria2", "server": "198.51.100.10", "port": 20000},
+            ]
+        },
+        "",
+    ), name
+
+
+@pytest.mark.parametrize("kind", ["wireguard", "tuic", "hysteria2", "trojan"])
+def test_protected_channel_has_one_relay_and_inner_server_is_never_the_entry(kind):
+    profile, name = protected_awg_profile()
+    profile.config["proxies"][0]["type"] = kind
+    hops = route_for_node(profile, name)
+    assert [(h["role"], h.get("host")) for h in hops] == [
+        ("relay", "198.51.100.10"),
+        ("server", "192.0.2.10"),
+    ]
+    assert [h["country"] for h in hops] == ["DE", ""]
+    assert [h.get("entry", False) for h in hops] == [True, False]
+    assert [(e["host"], e["entry"]) for e in endpoint_rows(profile, name)] == [
+        ("198.51.100.10", True),
+        ("192.0.2.10", False),
+    ]
+
+
+@pytest.mark.parametrize("source", ["manual", "subscription"])
+def test_saved_origin_only_annotation_cannot_hide_actual_protected_entry(source):
+    profile, name = protected_awg_profile()
+    annotation = [{"role": "server", "country": "FI", "host": "192.0.2.10"}]
+    if source == "manual":
+        profile.route_overrides[name] = annotation
+    else:
+        profile.config["proxies"][0]["x-nodera-route"] = annotation
+    hops = route_for_node(profile, name)
+    assert [(h["role"], h.get("host")) for h in hops] == [
+        ("relay", "198.51.100.10"),
+        ("server", "192.0.2.10"),
+    ]
+    assert hops[-1]["country"] == "FI"
+    assert [h.get("entry", False) for h in hops] == [True, False]
+    assert annotation == [{"role": "server", "country": "FI", "host": "192.0.2.10"}]
+
+
+def test_complete_saved_protected_route_keeps_annotations_without_duplicate_transport():
+    profile, name = protected_awg_profile()
+    profile.route_overrides[name] = [
+        {"role": "relay", "country": "DE", "host": "198.51.100.10"},
+        {"role": "server", "country": "FI", "host": "192.0.2.10"},
+    ]
+    hops = route_for_node(profile, name)
+    assert len(hops) == 2
+    assert [h["country"] for h in hops] == ["DE", "FI"]
+    assert [h.get("entry", False) for h in hops] == [True, False]
+
+
+def test_missing_transport_never_relabels_inner_server_as_direct_entry():
+    profile, name = protected_awg_profile()
+    profile.config["proxies"].pop()
+    route = active_route_views(profile, [{"name": "P", "active": [name]}], True)[0]
+    assert not route["order_known"]
+    assert not any(e["entry"] for e in endpoint_rows(profile, name))
+
+
+def test_protected_route_editor_country_annotations_bind_to_real_entry_and_exit():
+    profile, name = protected_awg_profile()
+    profile.route_overrides[name] = [
+        {"role": "relay", "country": "DE"},
+        {"role": "server", "country": "FI"},
+    ]
+    hops = route_for_node(profile, name)
+    assert [(h["role"], h.get("host")) for h in hops] == [
+        ("relay", "198.51.100.10"),
+        ("server", "192.0.2.10"),
+    ]
+    assert [h.get("entry", False) for h in hops] == [True, False]

@@ -107,8 +107,18 @@ def active_route_views(profile, groups, connected):
             selected = choices.get(name)
             return resolve(selected, visited) if selected else ([], False)
         route, ordered = node_route(profile, name)
-        server = nodes.get(name, {}).get("server")
-        if isinstance(server, str):
+        node = nodes.get(name, {})
+        server = node.get("server")
+        dialer = node.get("dialer-proxy")
+        transport = isinstance(dialer, str) and dialer.startswith("__312_transport_")
+        extension = profile.config.get("x-nodera", {})
+        declared = extension.get("routes", {}) if isinstance(extension, dict) else {}
+        explicit = bool(
+            clean_hops(profile.route_overrides.get(name), "manual")
+            or clean_hops(node.get("x-nodera-route"), "profile")
+            or clean_hops(declared.get(name) if isinstance(declared, dict) else None, "profile")
+        )
+        if isinstance(server, str) and not (transport and explicit):
             has_relay = bool(re.search(r"Relay:\s*", name, re.IGNORECASE))
             has_cdn = bool(re.search(r"\bCDN\b", name, re.IGNORECASE))
             node = nodes.get(name, {})
@@ -160,15 +170,42 @@ def active_route_views(profile, groups, connected):
                 edge = next((item for item in route if item["role"] == "cdn"), None)
                 if edge is not None:
                     edge["entry"] = True
-        extension = profile.config.get("x-nodera", {})
-        declared = extension.get("routes", {}) if isinstance(extension, dict) else {}
-        if (
-            clean_hops(profile.route_overrides.get(name), "manual")
-            or clean_hops(nodes.get(name, {}).get("x-nodera-route"), "profile")
-            or clean_hops(declared.get(name) if isinstance(declared, dict) else None, "profile")
-        ):
+        if transport:
+            prefix, known = (
+                resolve(dialer, visited)
+                if dialer in nodes or dialer in definitions
+                else ([], False)
+            )
+            prefix = [{**item, "role": "relay"} for item in prefix] or [hop("relay")]
+            entry = next((item for item in prefix if item.get("entry")), None)
+            for item in route:
+                item.pop("entry", None)
+            if not explicit and re.search(r"Relay:\s*", name, re.IGNORECASE):
+                # The label describes this transport, not a second Relay at
+                # the inner protocol's server address.
+                hint = route.pop(0)
+                if not prefix[-1].get("country"):
+                    prefix[-1].update(country=hint["country"], source=hint["source"])
+            if isinstance(server, str) and not re.search(r"\bCDN\b", name, re.IGNORECASE):
+                origin = next((item for item in reversed(route) if item["role"] == "server"), None)
+                if (
+                    origin is not None
+                    and not origin.get("host")
+                    and not any(item.get("host") == server for item in route)
+                ):
+                    origin["host"] = server
+            if explicit and entry:
+                ingress = next((item for item in route if item.get("host") == entry["host"]), None)
+                ingress = ingress or next(
+                    (item for item in route if item["role"] == "relay" and not item.get("host")),
+                    None,
+                )
+                if ingress is not None:
+                    ingress.update(host=entry["host"], entry=True)
+                    return route, known and ordered
+            return (prefix + route)[:8], known and ordered
+        if explicit:
             return route, ordered
-        dialer = nodes.get(name, {}).get("dialer-proxy")
         if isinstance(dialer, str) and dialer not in DIRECT:
             prefix, known = resolve(dialer, visited)
             if not prefix:

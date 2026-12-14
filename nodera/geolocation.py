@@ -78,7 +78,10 @@ def endpoint_rows(profile, node_name, choices=None):
     )
     host = valid_host(node.get("server", ""))
     if host and not any(item["host"] == host for item in endpoints):
-        endpoints.append({"role": "entry", "host": host, "step": None, "entry": True})
+        direct = not node.get("dialer-proxy") and not any(item["entry"] for item in endpoints)
+        endpoints.append(
+            {"role": "entry" if direct else "server", "host": host, "step": None, "entry": direct}
+        )
     return endpoints[:8]
 
 
