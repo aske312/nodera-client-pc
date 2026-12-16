@@ -116,7 +116,9 @@ def test_real_core_reports_use_relay_even_with_direct_policy(tmp_path, mode):
         thread.join(timeout=2)
         with httpx.Client(proxy=proxy, trust_env=False, timeout=2) as client:
             with pytest.raises(httpx.HTTPError):
-                client.get("http://report-target.invalid/after-relay-failure")
+                # The core can return a failed HTTP response instead of
+                # dropping the transport. Both must count as a failed route.
+                client.get("http://report-target.invalid/after-relay-failure").raise_for_status()
         core.stop()
         assert core.reports_proxy(profile) is None
     finally:
