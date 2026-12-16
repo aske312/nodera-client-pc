@@ -190,6 +190,14 @@ class Store:
                 previous = {
                     key: Profile(**item) for key, item in data.get("previous_profiles", {}).items()
                 }
+                resources = data.get("dynamic_resources", {})
+                previous_resources = data.get("previous_dynamic_resources", {})
+                if not isinstance(resources, dict) or not isinstance(previous_resources, dict):
+                    raise ValueError
+                for profile in profiles:
+                    profile.dynamic_state = resources.get(profile.id, profile.dynamic_state)
+                for key, profile in previous.items():
+                    profile.dynamic_state = previous_resources.get(key, profile.dynamic_state)
                 if any(
                     type(profile.settings_initialized) is not bool
                     or type(profile.auto_update_paused) is not bool
@@ -256,16 +264,31 @@ class Store:
         return initialized, seeded
 
     def save_library(self, library: ProfileLibrary) -> None:
+        def record(profile):
+            value = asdict(profile)
+            value.pop("dynamic_state", None)
+            return value
+
         data = {
             "schema": 1,
-            "profiles": [asdict(profile) for profile in library.profiles],
+            "profiles": [record(profile) for profile in library.profiles],
             "active_id": library.active_id,
             "previous_profiles": {
-                key: asdict(profile)
+                key: record(profile)
                 for key, profile in library.previous_profiles.items()
                 if any(item.id == key for item in library.profiles)
             },
         }
+        resources = {p.id: p.dynamic_state for p in library.profiles if p.dynamic_state}
+        previous_resources = {
+            key: p.dynamic_state
+            for key, p in library.previous_profiles.items()
+            if p.dynamic_state and any(item.id == key for item in library.profiles)
+        }
+        if resources:
+            data["dynamic_resources"] = resources
+        if previous_resources:
+            data["previous_dynamic_resources"] = previous_resources
         atomic_write(
             self.root / "profiles.dpapi",
             protect(json.dumps(data, ensure_ascii=False).encode("utf-8")),

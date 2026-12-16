@@ -25,6 +25,7 @@ from nodera.connection_journal import ConnectionJournal
 from nodera.connection_trace import ConnectionTrace
 from nodera.controller import Controller
 from nodera.core_updates import CoreUpdates
+from nodera.dynamic_subscriptions import stage_runtime as stage_dynamic_resources
 from nodera.geodata import prepare_session_geodata
 from nodera.journal import Journal, profile_secrets, redact
 from nodera.models import ClientError, Profile, Settings, visible_proxies
@@ -475,11 +476,18 @@ class Core:
             config_path = self.runtime / "config.yaml"
             address_range = choose_tun_range() if settings.tun else None
             config = runtime_config(
-                profile.config, settings, self.port, self.secret, profile.local_rules, address_range,
-                self.reports_port if is_verified_profile(profile) else 0, self.reports_secret,
+                profile.config,
+                settings,
+                self.port,
+                self.secret,
+                profile.local_rules,
+                address_range,
+                self.reports_port if is_verified_profile(profile) else 0,
+                self.reports_secret,
             )
             if self.outbound_interface:
                 config["interface-name"] = self.outbound_interface
+            stage_dynamic_resources(config, profile, self.runtime)
             self._rule_cache = RuleCache(
                 self.root.parent, profile, config, self.runtime, self._record
             )
@@ -887,13 +895,58 @@ class Core:
         self._traffic_sample = None
 
     @serialized
+    def validate_dynamic_profile(self, profile, settings):
+        """Reject an unusable downloaded bundle before replacing an offline copy."""
+        if not profile.config.get("x-nodera-dynamic"):
+            return
+        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            with tempfile.TemporaryDirectory(prefix="validate-", dir=self.root) as temporary:
+                runtime = Path(temporary)
+                secure_directory(runtime)
+                prepare_session_geodata(runtime, root=self.root.parent)
+                config = runtime_config(
+                    profile.config,
+                    replace(settings, tun=False, system_proxy=False),
+                    19090,
+                    "validation-only",
+                    profile.local_rules,
+                )
+                stage_dynamic_resources(config, profile, runtime)
+                candidate = runtime / "config.yaml"
+                atomic_write(candidate, yaml.safe_dump(config, allow_unicode=True).encode())
+                result = subprocess.run(
+                    [
+                        str(self.binary or self._resolve_core()),
+                        "-d",
+                        str(runtime),
+                        "-f",
+                        str(candidate),
+                        "-t",
+                    ],
+                    capture_output=True,
+                    timeout=25,
+                    creationflags=CREATE_FLAGS,
+                )
+                if result.returncode:
+                    raise ClientError("Ядро отклонило обновление. Прежняя подписка сохранена.")
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ClientError(
+                "Не удалось проверить обновление. Прежняя подписка сохранена."
+            ) from exc
+
+    @serialized
     def apply_profile(self, profile):
         """Replace routing in the live process, retaining listeners and TUN identity."""
         if not self.running or self.runtime is None:
             raise ClientError("Подключение завершилось до применения подписки.")
         before = copy.deepcopy(self._base_config)
         config = runtime_config(
-            profile.config, self._session_settings, self.port, self.secret, profile.local_rules,
+            profile.config,
+            self._session_settings,
+            self.port,
+            self.secret,
+            profile.local_rules,
             reports_port=self.reports_port if is_verified_profile(profile) else 0,
             reports_secret=self.reports_secret,
         )
@@ -912,6 +965,7 @@ class Core:
         for section in ("proxy-providers", "rule-providers"):
             for index, provider in enumerate(config.get(section, {}).values()):
                 provider["path"] = f"./providers/reload-{token}/{section}-{index}.cache"
+        stage_dynamic_resources(config, profile, self.runtime)
         cache = RuleCache(self.root.parent, profile, config, self.runtime, self._record)
         if self._rule_cache:
             self._rule_cache.capture()
@@ -1005,8 +1059,10 @@ class Core:
 
     def reports_proxy(self, profile):
         if (
-            not self.running or self._reports_target != (profile.id, profile.url)
-            or not self.reports_port or not self.reports_secret
+            not self.running
+            or self._reports_target != (profile.id, profile.url)
+            or not self.reports_port
+            or not self.reports_secret
         ):
             return None
         return f"http://reports:{self.reports_secret}@127.0.0.1:{self.reports_port}"

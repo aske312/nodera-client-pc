@@ -1104,6 +1104,12 @@ class MainWindow(
             self.check_connection()
             QTimer.singleShot(0, self.periodic_delays)
         self.report_client_state("connected")
+        if self.profile and self.profile.dynamic_state:
+            QTimer.singleShot(0, self.refresh_connected_dynamic)
+
+    def refresh_connected_dynamic(self):
+        if self.connected and self.profile and self.profile.dynamic_state:
+            self.load_subscription(self.profile.url, self.profile.name, automatic=True)
 
     def set_disconnected(self):
         self.report_client_state("disconnected")

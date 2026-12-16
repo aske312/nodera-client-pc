@@ -130,6 +130,7 @@ class ProfilesMixin:
             log=lambda message, level="info": self.core._record(message, level, "Subscription"),
             expected_public_key=profile_public_key(existing),
             core_version=self.core_manager.version(),
+            previous_dynamic=existing.dynamic_state if existing else None,
         )
 
     def build_profile(self):
@@ -554,7 +555,7 @@ class ProfilesMixin:
     def auto_update_profile(self):
         if self.pending_channel_result or self.channel_cancel:
             return
-        if self.task or self.closing or not self.settings.update_hours:
+        if self.task or self.closing:
             return
         if QApplication.activeModalWidget() is not None or "subscription" in self.inspections:
             return
@@ -563,6 +564,9 @@ class ProfilesMixin:
         ]
         for profile in candidates:
             if profile.auto_update_paused:
+                continue
+            dynamic = bool(profile.config.get("x-nodera-dynamic"))
+            if not dynamic and not self.settings.update_hours:
                 continue
             retry = (
                 self.update_retry_at
@@ -575,7 +579,9 @@ class ProfilesMixin:
                 age = time.time() - datetime.fromisoformat(profile.updated_at).timestamp()
             except (ValueError, OSError, OverflowError):
                 age = float("inf")
-            if age >= self.settings.update_hours * 3600:
+            if (dynamic and not profile.dynamic_state) or age >= (
+                1800 if dynamic else self.settings.update_hours * 3600
+            ):
                 self.load_subscription(profile.url, profile.name, automatic=True)
                 return
 
@@ -626,6 +632,8 @@ class ProfilesMixin:
                 )
             else:
                 profile = replace(profile, settings_initialized=False)
+            if not self.connected and profile.config.get("x-nodera-dynamic"):
+                self.core.validate_dynamic_profile(profile, self.settings)
             updated = library.upsert(profile, activate=activate)
             if previous and previous.config != profile.config:
                 updated = updated.remember(previous)
@@ -671,6 +679,7 @@ class ProfilesMixin:
                 self.preview_profile_id = updated.id
             self.apply_subscription_settings(settings)
             self.profile_retry_at.pop(updated.id, None)
+            getattr(self, "dynamic_retry_failures", {}).pop(updated.id, None)
             if self.profile and self.profile.id == updated.id:
                 self.update_retry_at = 0
             if groups is not None:
@@ -696,7 +705,14 @@ class ProfilesMixin:
                 "Не удалось обновить подписку" if previous else "Не удалось добавить подписку",
             )
             self.subscription_status.setToolTip(message)
-            retry = time.monotonic() + 900
+            delay = 900
+            if previous and previous.dynamic_state:
+                if not hasattr(self, "dynamic_retry_failures"):
+                    self.dynamic_retry_failures = {}
+                attempt = self.dynamic_retry_failures.get(previous.id, 0)
+                delay = (60, 300, 900)[min(attempt, 2)]
+                self.dynamic_retry_failures[previous.id] = attempt + 1
+            retry = time.monotonic() + delay
             if previous:
                 self.profile_retry_at[previous.id] = retry
             if previous and self.profile and previous.id == self.profile.id:

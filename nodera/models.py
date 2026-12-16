@@ -43,6 +43,7 @@ class Profile:
     auto_update_paused: bool = False
     reports_version: int = 0
     reports_diagnostics: bool = False
+    dynamic_state: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

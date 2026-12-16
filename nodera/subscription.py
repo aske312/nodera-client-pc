@@ -12,7 +12,7 @@ from nodera import __version__
 from nodera.bundled_core import core_manifest
 from nodera.device_info import windows_identity
 from nodera.models import ClientError, Profile
-from nodera.pro_provenance import new_nonce, verification_record, verify_proof
+from nodera.pro_provenance import new_nonce, proof_public_key, verification_record, verify_proof
 
 MAX_CONFIG_BYTES = 4 * 1024 * 1024
 FETCH_DEADLINE = 45
@@ -228,6 +228,7 @@ def fetch_profile(
     log=None,
     expected_public_key=None,
     core_version=None,
+    previous_dynamic=None,
 ) -> Profile:
     # Called by the existing Qt worker. AnyIO's async TCP backend races IPv6/IPv4
     # (Happy Eyeballs), without replaying the HTTP request or changing TLS/SNI.
@@ -241,12 +242,22 @@ def fetch_profile(
             log=log,
             expected_public_key=expected_public_key,
             core_version=core_version,
+            previous_dynamic=previous_dynamic,
         )
     )
 
 
 async def _fetch_profile(
-    url, name, device_id, transport, *, proxy, log, expected_public_key, core_version
+    url,
+    name,
+    device_id,
+    transport,
+    *,
+    proxy,
+    log,
+    expected_public_key,
+    core_version,
+    previous_dynamic=None,
 ):
     url = validate_url(url)
     started = time.monotonic()
@@ -293,6 +304,7 @@ async def _fetch_profile(
         "X-Core-Name": "mihomo",
         "X-Core-Version": core_version or core_manifest()["version"].removeprefix("v"),
         "X-Subscription-Nonce": nonce,
+        "X-Nodera-Resources-Version": "1",
     }
     try:
         async with (
@@ -355,7 +367,28 @@ async def _fetch_profile(
                     raise ClientError(
                         "Не удалось подтвердить прежний ключ сервера подписки. Текущая подписка сохранена."
                     )
-                config = parse_config(bytes(content))
+                dynamic_state = {}
+                try:
+                    candidate = yaml.safe_load(bytes(content))
+                except (yaml.YAMLError, ValueError, RecursionError):
+                    # Preserve the existing safe malformed-YAML error contract.
+                    candidate = parse_config(bytes(content))
+                if isinstance(candidate, dict) and candidate.get("x-nodera-dynamic"):
+                    if claims is None:
+                        raise ClientError("Динамические ресурсы требуют проверенной подписи PRO.")
+                    from nodera.dynamic_subscriptions import resolve
+
+                    candidate, dynamic_state = await resolve(
+                        client,
+                        candidate,
+                        str(response.url),
+                        headers,
+                        proof_public_key(claims, public_key or expected_public_key),
+                        previous=previous_dynamic,
+                    )
+                    config = parse_config(yaml.safe_dump(candidate, allow_unicode=True).encode())
+                else:
+                    config = parse_config(bytes(content))
                 from nodera.profile_view import subscription_notice
 
                 notice = subscription_notice(Profile(name, str(response.url), config, ""))
@@ -435,4 +468,5 @@ async def _fetch_profile(
         pro_verification=pro_verification,
         reports_version=reports_version,
         reports_diagnostics=reports_diagnostics,
+        dynamic_state=dynamic_state,
     )
