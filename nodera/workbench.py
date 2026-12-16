@@ -796,7 +796,7 @@ class WorkbenchMixin:
         )
         self.log_count.setText(f"Показано {len(values)} из {len(self.journal.entries)}")
 
-    def log(self, message, level="info", source="Nodera"):
+    def log(self, message, level="info", source="Nodera", *, render=True):
         key = (
             tuple(
                 (profile.id, profile.url, id(profile.config)) for profile in self.library.profiles
@@ -815,7 +815,7 @@ class WorkbenchMixin:
         if not hasattr(self, "events") or self.log_pause.isChecked():
             return
         if not self.log_detailed.isChecked():
-            if useful_event(entry):
+            if useful_event(entry) and render:
                 self.render_events()
             return
         if (
@@ -833,6 +833,10 @@ class WorkbenchMixin:
         self.log_count.setText(f"Записей: {len(self.journal.entries)}")
 
     def ingest_core_logs(self):
+        refresh = False
+        bar = self.events.verticalScrollBar()
+        position = bar.value()
+        at_end = position >= bar.maximum() - 2
         for level, message in self.core.drain_logs(limit=200):
             source = (
                 "Подписки"
@@ -853,7 +857,12 @@ class WorkbenchMixin:
                         self.subscription_status.setText(caption)
             if source == "Соединения" and level not in {"warning", "error"}:
                 continue  # Already retained by Core.trace in network.jsonl.
-            self.log(message, level, source)
+            self.log(message, level, source, render=False)
+            refresh = refresh or useful_event(dict(message=message, level=level, source=source))
+        if refresh and not self.log_pause.isChecked() and not self.log_detailed.isChecked():
+            self.render_events()
+            if not at_end:
+                bar.setValue(position)
 
     def export_logs(self):
         path, _ = QFileDialog.getSaveFileName(

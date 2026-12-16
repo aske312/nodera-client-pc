@@ -122,6 +122,15 @@ def normalized(value):
     return " ".join(re.findall(r"[^\W_]+", str(value).casefold()))
 
 
+@lru_cache(maxsize=1)
+def country_aliases():
+    return tuple(
+        (normalized(alias), code)
+        for code, data in map_data()["countries"].items()
+        for alias in data["aliases"]
+    )
+
+
 def infer_country(node, override=None):
     if override:
         return country(override)
@@ -131,14 +140,21 @@ def infer_country(node, override=None):
         if value.upper() in countries:
             return country(value)
         if value:
-            for code, data in countries.items():
-                if any(normalized(value) == normalized(alias) for alias in data["aliases"]):
+            value = normalized(value)
+            for alias, code in country_aliases():
+                if value == alias:
                     return country(code)
     hints = country_hints(str(node.get("name", "")))
     return country(next(iter(hints))) if len(hints) == 1 else None
 
 
 def country_hints(name):
+    # Callers may modify their set; retain only an immutable bounded snapshot.
+    return set(_country_hints(name))
+
+
+@lru_cache(maxsize=512)
+def _country_hints(name):
     countries = map_data()["countries"]
     found = set()
     for first, second in zip(name, name[1:]):
@@ -153,14 +169,14 @@ def country_hints(name):
     for code, cities in CITY_COUNTRIES.items():
         if any(" " + city + " " in text for city in cities.split()):
             found.add(code)
-    for code, data in countries.items():
-        if any(" " + normalized(alias) + " " in text for alias in data["aliases"]):
+    for alias, code in country_aliases():
+        if " " + alias + " " in text:
             found.add(code)
     for match in re.finditer(r"(?<![A-Za-z])([A-Z]{2})(?:\d{1,3})?(?![A-Za-z])", name):
         code = match[1]
         if code in countries and code not in {"SS", "ID", "NO", "IN", "IT", "IS"}:
             found.add(code)
-    return found
+    return frozenset(found)
 
 
 def active_locations(profile, groups, connected):

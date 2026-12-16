@@ -371,19 +371,18 @@ class PresentationMixin:
         self.profile_policy = view
         self.rule_table.setRowCount(len(view["rules"]))
         for row, values in enumerate(view["rules"]):
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                item.setToolTip(value)
-                self.rule_table.setItem(row, column, item)
-            self.rule_table.setItem(
-                row,
-                3,
-                QTableWidgetItem(
-                    "Локальное"
-                    if self.profile and row < len(self.profile.local_rules)
-                    else "Подписка"
-                ),
+            origin = (
+                "Локальное" if self.profile and row < len(self.profile.local_rules) else "Подписка"
             )
+            for column, value in enumerate((*values, origin)):
+                item = self.rule_table.item(row, column)
+                if item is None:
+                    item = QTableWidgetItem()
+                    self.rule_table.setItem(row, column, item)
+                if item.text() != value:
+                    item.setText(value)
+                if item.toolTip() != value:
+                    item.setToolTip(value)
         if self.profile:
             self.policy_labels[0][0].setText(view["routing"])
             self.policy_labels[0][1].setText(

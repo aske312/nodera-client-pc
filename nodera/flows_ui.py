@@ -392,6 +392,8 @@ class FlowsMixin:
             return
         if self.stack.currentIndex() != 8 and not force:
             return
+        if not force and (not self.isVisible() or self.isMinimized()):
+            return
         rows = self.flow_monitor.rows(
             query=self.flow_search.text().strip(),
             active_only=self.flow_active_only.isChecked(),

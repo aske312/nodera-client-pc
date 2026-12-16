@@ -54,6 +54,27 @@ def test_explicit_country_and_override_take_precedence():
     assert infer_country({"name": "🇩🇪 Test"}, "NL")["code"] == "NL"
 
 
+def test_repeated_country_hints_reuse_work_without_sharing_mutable_results(monkeypatch):
+    import nodera.locations as locations
+
+    calls = []
+    normalize = locations.normalized
+
+    def measured(value):
+        calls.append(value)
+        return normalize(value)
+
+    monkeypatch.setattr(locations, "normalized", measured)
+    name = "Frankfurt · cache-isolation-fixture-817"
+    first = locations.country_hints(name)
+    assert first == {"DE"}
+    count = len(calls)
+    first.add("US")
+    assert locations.country_hints(name) == {"DE"}
+    assert len(calls) == count
+    assert locations.country_hints("Helsinki · cache-isolation-fixture-817") == {"FI"}
+
+
 def test_controller_resolves_nested_hidden_groups_and_avoids_cycles():
     proxies = {
         "PRO": {"type": "Selector", "now": "Auto", "all": ["Auto"]},

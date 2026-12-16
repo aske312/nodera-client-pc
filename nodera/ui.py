@@ -284,6 +284,22 @@ class MainWindow(
         self.raise_()
         self.activateWindow()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if hasattr(self, "flow_views") and self.stack.currentIndex() == 8 and not self.closing:
+            self.render_flows(force=True)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if (
+            event.type() == QEvent.Type.WindowStateChange
+            and not self.isMinimized()
+            and hasattr(self, "flow_views")
+            and self.stack.currentIndex() == 8
+            and not self.closing
+        ):
+            self.render_flows(force=True)
+
     def error(self, message):
         self.log(message, "error")
         QMessageBox.warning(self, "Nodera", message)

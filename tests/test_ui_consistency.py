@@ -163,3 +163,107 @@ def test_status_poll_presents_only_the_final_route_once(window, application_font
     assert routes == ["B"]
     assert window.stats[0].text() != "—"
     assert window.current_group()["current"] == "B"
+
+
+@pytest.mark.parametrize("detailed,paused", [(False, False), (True, False), (False, True)])
+def test_core_log_burst_batches_compact_view_without_losing_entries(
+    window, monkeypatch, detailed, paused
+):
+    window.log_detailed.setChecked(detailed)
+    window.log_pause.setChecked(paused)
+    before = window.events.toPlainText()
+    rendered = []
+    render = window.render_events
+
+    def refreshed():
+        rendered.append(True)
+        render()
+
+    monkeypatch.setattr(window, "render_events", refreshed)
+    monkeypatch.setattr(
+        window.core,
+        "drain_logs",
+        lambda **kw: [("warning", f"Fixture burst {i} password=private-value") for i in range(20)],
+    )
+    window.ingest_core_logs()
+    assert len(rendered) == (1 if not detailed and not paused else 0)
+    assert len([e for e in window.journal.entries if "Fixture burst" in e["message"]]) == 20
+    text = window.events.toPlainText()
+    if paused:
+        assert text == before
+        window.log_pause.setChecked(False)
+        text = window.events.toPlainText()
+    assert all(f"Fixture burst {i} " in text for i in range(20))
+    assert "private-value" not in text
+    assert "private-value" not in window.journal.path.read_text(encoding="utf-8")
+
+
+def test_visible_policy_refresh_keeps_filters_and_releases_updates(window, application_fonts):
+    window.show()
+    window.navigate(6)
+    application_fonts.processEvents()
+    window.rule_search.setText("rule-9")
+    config = deepcopy(window.profile.config)
+    config["rules"] = [f"DOMAIN,rule-{i}.invalid,DIRECT" for i in range(100)]
+    window.profile = replace(window.profile, config=config)
+    window.refresh_policy()
+    assert window.rule_table.updatesEnabled()
+    assert window.rule_search.text() == "rule-9"
+    assert window.rule_table.rowCount() == 101
+    visible = [
+        window.rule_table.item(row, 1).text()
+        for row in range(window.rule_table.rowCount())
+        if not window.rule_table.isRowHidden(row)
+    ]
+    assert visible == [f"rule-{i}.invalid" for i in (9, *range(90, 100))]
+    assert not window.rule_action_buttons[1].isEnabled()
+
+
+@pytest.mark.parametrize("minimized", [False, True])
+def test_hidden_connections_keep_observations_and_refresh_when_restored(
+    window, application_fonts, monkeypatch, minimized
+):
+    from tests.test_flow_monitor import flow
+
+    window.show()
+    window.connected = True
+    monkeypatch.setattr(window, "capture_flows", lambda: None)
+    window.navigate(8)
+    window.flow_tabs.setCurrentIndex(2)
+    window.flow_monitor.update([flow("first")], now=10)
+    window.render_flows()
+    application_fonts.processEvents()
+    view = window.flow_views[2]
+    assert view.topLevelItemCount() == 1
+    if minimized:
+        window.showMinimized()
+    else:
+        window.hide()
+    application_fonts.processEvents()
+    window.flow_monitor.update([flow("second"), flow("third")], now=11)
+    window.render_flows()
+    assert len(window.flow_monitor.flows) == 3
+    assert view.topLevelItemCount() == 1
+    window.showNormal()
+    application_fonts.processEvents()
+    assert view.topLevelItemCount() == 3
+
+
+def test_log_burst_preserves_scrolled_position(window, application_fonts, monkeypatch):
+    window.show()
+    window.navigate(3)
+    for i in range(150):
+        window.journal.add(f"Earlier message {i}")
+    window.render_events()
+    application_fonts.processEvents()
+    bar = window.events.verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(0)
+    monkeypatch.setattr(
+        window.core,
+        "drain_logs",
+        lambda **kw: [("warning", f"Burst message {i}") for i in range(20)],
+    )
+    window.ingest_core_logs()
+    assert bar.value() == 0
+    assert "Burst message 19" in window.events.toPlainText()
