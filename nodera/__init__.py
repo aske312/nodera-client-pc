@@ -1,3 +1,3 @@
 """Nodera desktop client."""
 
-__version__ = "1.7.9"
+__version__ = "1.7.10"
