@@ -1,6 +1,8 @@
 import os
 import time
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QTimer
@@ -10,6 +12,8 @@ from PySide6.QtWidgets import QApplication, QDialogButtonBox
 from nodera.install_service import AntivirusProtectionError, Plan
 from nodera.installer_ui import INSTALL_STYLE, InstallerWindow, OptionsDialog
 from nodera.theme import STYLE
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 class PreviewService:

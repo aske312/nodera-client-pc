@@ -14,6 +14,8 @@ from nodera.models import Profile, ProfileLibrary, Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def wait(window, app):
     end = time.monotonic() + 5

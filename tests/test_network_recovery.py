@@ -16,6 +16,8 @@ from nodera.network_recovery import NetworkWatcher, interface_signature
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def wait(app, predicate):
     deadline = QElapsedTimer()

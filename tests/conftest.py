@@ -5,7 +5,7 @@ import pytest
 from nodera.models import ClientError
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def application_fonts():
     import os
 
@@ -20,8 +20,12 @@ def application_fonts():
 
 
 @pytest.fixture(autouse=True)
-def close_test_windows(application_fonts, monkeypatch):
+def close_test_windows(request, monkeypatch):
     """Dispose each test's Qt windows after their normal asynchronous shutdown."""
+    if "application_fonts" not in request.fixturenames:
+        yield
+        return
+    application_fonts = request.getfixturevalue("application_fonts")
     yield
     import shiboken6
     from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEvent

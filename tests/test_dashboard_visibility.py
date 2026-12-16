@@ -12,6 +12,8 @@ from nodera.models import ClientError, Profile, Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def make_window(tmp_path, profile=None, **settings):
     app = QApplication.instance() or QApplication([])

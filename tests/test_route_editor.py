@@ -1,10 +1,14 @@
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QDialog
 
 from nodera.route_editor import RouteDialog
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_route_rows_preserve_edits_when_reordered_removed_and_added():

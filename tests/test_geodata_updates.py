@@ -10,6 +10,8 @@ from nodera.models import ClientError, Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def data_fixture(value=b"valid database"):
     assets, bodies = [], {}

@@ -14,6 +14,8 @@ from nodera.core import Core
 from nodera.core_updates import CoreUpdates, check_release
 from nodera.models import ClientError, Profile, Settings
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def release_fixture(content=None):
     if content is None:

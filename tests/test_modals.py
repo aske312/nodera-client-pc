@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt, QTimer
@@ -16,6 +18,8 @@ from nodera.uninstall import (
     UninstallDialog,
     UninstallOptionsDialog,
 )
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_rename_reads_edited_text_after_confirmation():

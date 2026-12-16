@@ -10,6 +10,8 @@ import pytest
 from nodera import channel_selection as channels
 from nodera.models import ClientError, Profile, ProfileLibrary
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.fixture(autouse=True)
 def enable_preserved_selection(monkeypatch):

@@ -16,6 +16,8 @@ from nodera.models import ClientError, Profile, ProfileLibrary, Settings
 from nodera.storage import Store, protect
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def profile(name="A"):
     return Profile(

@@ -16,6 +16,8 @@ from nodera.storage import Store
 from nodera.ui import MainWindow
 from tests.loopback import ThreadingHTTPServer
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def test_manual_client_point_and_network_rows_follow_mode(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])

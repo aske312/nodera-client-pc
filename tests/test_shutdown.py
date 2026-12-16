@@ -6,6 +6,8 @@ import pytest
 
 from nodera.bundled_core import bundled_location
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.mark.skipif(os.name != "nt" or not bundled_location().is_file(), reason="Windows core")
 def test_hidden_tray_exit_stops_owned_components_and_preserves_unrelated_process(tmp_path):

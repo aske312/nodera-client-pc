@@ -7,6 +7,8 @@ import pytest
 from nodera import app
 from nodera.models import ClientError, Profile, ProfileLibrary, Settings
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.mark.parametrize(
     "auto_connect,arguments,resume,has_profile,broken_library,connect",

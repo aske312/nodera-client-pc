@@ -15,6 +15,8 @@ from nodera.profile_view import initial_subscription_settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def pending_profile():
     return Profile(

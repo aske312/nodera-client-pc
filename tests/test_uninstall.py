@@ -5,6 +5,8 @@ import pytest
 from nodera.models import ClientError
 from nodera.uninstall import cleanup_user_data, handle_uninstall
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def test_full_cleanup_removes_profiles_and_backups_preserving_other_data(tmp_path):
     for name in ("NoderaClient", "NoderaClient-install-backups", "NoderaClient-Test", "OtherApp"):

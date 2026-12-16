@@ -2,6 +2,8 @@ import os
 import threading
 from datetime import datetime, timezone
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
@@ -14,6 +16,8 @@ from nodera.storage import Store
 from nodera.ui import MainWindow
 from nodera.versioning import version_text
 from tests.test_flow_monitor import flow
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def make_window(tmp_path, profile=None):

@@ -9,6 +9,8 @@ from nodera.models import Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.mark.parametrize("connected", [False, True])
 def test_close_keeps_client_running_in_tray_and_explicit_exit_stops_it(

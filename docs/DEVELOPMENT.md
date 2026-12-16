@@ -11,6 +11,10 @@ not imply that Linux or macOS builds are available.
 
 ## Local checks (PowerShell, Python 3.12+)
 
+UI test modules opt in with `pytestmark = pytest.mark.usefixtures("application_fonts")`
+or request that fixture explicitly. Pure logic tests do not create QApplication.
+UI cleanup waits for normal asynchronous shutdown before destroying windows.
+
 ```powershell
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"

@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
@@ -8,6 +10,8 @@ from PySide6.QtWidgets import QApplication
 
 from nodera.controls import ComboBox
 from nodera.theme import STYLE
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_popup_keyboard_selection_and_cancel():

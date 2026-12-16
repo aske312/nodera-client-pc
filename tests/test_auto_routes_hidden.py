@@ -8,6 +8,8 @@ from nodera.models import ClientError, Profile, ProfileLibrary, Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def test_hidden_selection_cannot_send_new_requests():
     assert channel_selection.SELECTION_ENABLED is False

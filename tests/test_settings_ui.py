@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
@@ -10,6 +12,8 @@ from nodera.controls import Switch
 from nodera.models import Settings
 from nodera.storage import Store, valid_client_point
 from nodera.ui import MainWindow
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_switches_and_advanced_settings_are_saved_and_applied(tmp_path):

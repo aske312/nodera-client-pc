@@ -16,6 +16,8 @@ from nodera.storage import Store
 from nodera.ui import MainWindow
 from nodera.world_map import WorldCanvas, point_name, point_tooltip
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def wait(app, predicate):
     deadline = time.monotonic() + 5

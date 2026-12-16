@@ -17,6 +17,8 @@ from nodera.storage import Store
 from nodera.subscription import SubscriptionUnavailable, fetch_profile
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.mark.parametrize(
     "status,body,state",

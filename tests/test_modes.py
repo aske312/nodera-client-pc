@@ -12,6 +12,8 @@ from nodera.storage import Store
 from nodera.ui import MainWindow
 from nodera.widgets import app_icon
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def test_proxy_connects_without_requesting_tun_or_admin(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])

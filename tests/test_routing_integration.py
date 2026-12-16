@@ -25,6 +25,8 @@ from nodera.models import Profile, Settings
 from nodera.subscription import fetch_profile
 from tests.loopback import ThreadingHTTPServer
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.mark.skipif(os.name != "nt" or not bundled_location().is_file(), reason="Windows core")
 def test_dns_failure_and_recovery_do_not_require_restarting_core(tmp_path):

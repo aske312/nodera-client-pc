@@ -15,6 +15,8 @@ from nodera.models import Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows monitor API")
 def test_windows_message_layout_and_monitor_api():

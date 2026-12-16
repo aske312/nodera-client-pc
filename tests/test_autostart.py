@@ -13,6 +13,8 @@ from nodera.autostart import is_enabled as actual_enabled
 from nodera.autostart import set_enabled as actual_set_enabled
 from nodera.models import ClientError
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def test_frozen_command_keeps_paths_separate_and_quotes_apostrophes(monkeypatch):
     monkeypatch.setattr(autostart.sys, "frozen", True, raising=False)

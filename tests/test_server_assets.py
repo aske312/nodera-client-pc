@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtSvg import QSvgRenderer
@@ -8,6 +10,8 @@ from PySide6.QtWidgets import QApplication
 from nodera.locations import RESOURCE
 from nodera.models import Profile
 from nodera.server_assets import node_countries, protocol_pixmap
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_protocol_icons_and_all_bundled_flags_render():

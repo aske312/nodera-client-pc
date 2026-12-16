@@ -15,6 +15,8 @@ from nodera.storage import Store
 from nodera.ui import MainWindow
 from nodera.updater import Release
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def wait(app, predicate):
     deadline = time.monotonic() + 5

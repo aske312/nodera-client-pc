@@ -13,6 +13,8 @@ from nodera.models import Profile, Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.fixture
 def route_window(tmp_path):

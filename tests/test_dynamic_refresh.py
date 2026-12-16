@@ -2,12 +2,15 @@ import time
 from dataclasses import replace
 from datetime import datetime, timezone
 
+import pytest
 from PySide6.QtWidgets import QApplication
 
 from nodera.models import ClientError, ProfileLibrary, Settings
 from nodera.storage import Store
 from nodera.ui import MainWindow
 from tests.test_profiles import profile, wait
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_dynamic_refresh_uses_30_minutes_while_legacy_keeps_its_setting(tmp_path, monkeypatch):

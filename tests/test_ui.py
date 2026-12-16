@@ -3,6 +3,8 @@ import time
 from dataclasses import replace
 from datetime import datetime, timezone
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
@@ -12,6 +14,8 @@ from PySide6.QtWidgets import QApplication
 from nodera.models import Profile, Settings
 from nodera.storage import Store
 from nodera.ui import STYLE, MainWindow
+
+pytestmark = pytest.mark.usefixtures("application_fonts")
 
 
 def test_window_initial_state_navigation_and_profile(tmp_path):

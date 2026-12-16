@@ -14,6 +14,8 @@ from nodera.storage import Store
 from nodera.ui import MainWindow
 from nodera.workbench import breakable_text
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def make_window(tmp_path, count=2, name="Рабочая подписка с длинным названием"):
     app = QApplication.instance() or QApplication([])

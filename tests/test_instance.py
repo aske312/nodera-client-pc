@@ -16,6 +16,8 @@ from PySide6.QtWidgets import QApplication
 from nodera.instance import RestartServer, acquire_instance, instance_name
 from nodera.models import ClientError
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 def run_peer(app, name, path, busy=False):
     source = """

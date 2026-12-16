@@ -18,6 +18,8 @@ from nodera.storage import Store
 from nodera.subscription import SubscriptionUnavailable
 from nodera.test_scenarios import DEMO_IDS, DEMO_PROFILES
 
+pytestmark = pytest.mark.usefixtures("application_fonts")
+
 
 @pytest.fixture(autouse=True)
 def enable_preserved_selection(monkeypatch):
