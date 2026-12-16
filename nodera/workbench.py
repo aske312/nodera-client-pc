@@ -544,9 +544,22 @@ class WorkbenchMixin:
             self.geo_cancel_button.setEnabled(False)
             self.geo_cancel_button.setVisible(False)
             self.refresh_server_controls()
-            self.server_result.setText(
-                "Проверка IP завершена" if not task.cancelled.is_set() else "Проверка остановлена"
-            )
+            current = self.display_profile()
+            if (
+                not self.closing
+                and current
+                and current.id == profile.id
+                and self.current_node() == name
+                and endpoint_rows(current, name, self.current_choices())
+                == endpoint_rows(profile, name, choices)
+            ):
+                self.server_result.setText(
+                    "Проверка IP завершена"
+                    if not task.cancelled.is_set()
+                    else "Проверка остановлена"
+                )
+            elif self.server_result.text() == "Проверка IP в фоне…":
+                self.server_result.clear()
             if self.closing:
                 QTimer.singleShot(0, self.close)
 
@@ -1024,10 +1037,9 @@ class WorkbenchMixin:
         self.run_task(lambda: self.core.stop("reconnect requested"), stopped)
 
     def edit_local_rule(self, editing=False):
-        if not self.profile or self.task:
+        if not self.profile or self.task or self.closing:
             return
-        row = self.rule_table.currentRow()
-        index = row if 0 <= row < len(self.profile.local_rules) else None
+        index = self.local_rule_index()
         if editing and index is None:
             return
         dialog = RuleDialog(
@@ -1043,10 +1055,10 @@ class WorkbenchMixin:
         self.save_local_rules(rules)
 
     def delete_local_rule(self):
-        if not self.profile or self.task:
+        if not self.profile or self.task or self.closing:
             return
-        row = self.rule_table.currentRow()
-        if 0 <= row < len(self.profile.local_rules):
+        row = self.local_rule_index()
+        if row is not None:
             self.save_local_rules(
                 [rule for index, rule in enumerate(self.profile.local_rules) if index != row]
             )

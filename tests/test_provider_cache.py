@@ -84,6 +84,56 @@ def test_cache_cannot_restore_outside_runtime_directory(tmp_path):
         RuleCache(tmp_path, profile, config, runtime)
 
 
+def test_unchanged_polls_skip_retention_scan_but_changes_are_saved_immediately(
+    tmp_path, monkeypatch
+):
+    _, _, runtime, cache = setup_cache(tmp_path)
+    source = runtime / "providers/rules.cache"
+    source.parent.mkdir()
+    source.write_bytes(b"first.test\n")
+    # Work-count test only; the DPAPI round-trip is covered separately above.
+    monkeypatch.setattr("nodera.provider_cache.protect", lambda payload: b"protected:" + payload)
+    clock = [100.0]
+    monkeypatch.setattr("nodera.provider_cache.time.monotonic", lambda: clock[0])
+    scans = []
+    glob = type(cache.directory).glob
+
+    def scan(path, pattern):
+        if path == cache.directory:
+            scans.append(pattern)
+        return glob(path, pattern)
+
+    monkeypatch.setattr(type(cache.directory), "glob", scan)
+    for _ in range(100):
+        cache.capture()
+    assert len(scans) == 1
+    persisted = cache.entries[0][1]
+    before = persisted.read_bytes()
+    source.write_bytes(b"second-longer.test\n")
+    cache.capture()
+    assert persisted.read_bytes() != before and b"second-longer.test" in persisted.read_bytes()
+    assert len(scans) == 2
+    clock[0] += 61
+    cache.capture()
+    assert len(scans) == 3
+
+
+def test_retention_still_removes_old_entries_when_a_provider_changes(tmp_path, monkeypatch):
+    _, _, runtime, cache = setup_cache(tmp_path)
+    monkeypatch.setattr("nodera.provider_cache.protect", lambda payload: payload)
+    cache.directory.mkdir()
+    for index in range(35):
+        path = cache.directory / f"old-{index}.dpapi"
+        path.write_bytes(b"old")
+        os.utime(path, (1, 1))
+    source = runtime / "providers/rules.cache"
+    source.parent.mkdir()
+    source.write_bytes(b"new.test\n")
+    cache.capture()
+    assert len(list(cache.directory.glob("*.dpapi"))) == 32
+    assert cache.entries[0][1].exists()
+
+
 @pytest.mark.skipif(os.name != "nt" or not bundled_location().is_file(), reason="Windows core")
 def test_real_core_reconnect_uses_cached_rules_when_source_is_offline(tmp_path):
     class Handler(BaseHTTPRequestHandler):

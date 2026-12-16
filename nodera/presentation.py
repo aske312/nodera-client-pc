@@ -349,11 +349,19 @@ class PresentationMixin:
         layout.addWidget(self.rule_count)
         self.rule_table.currentCellChanged.connect(lambda *_: self.refresh_rule_controls())
 
+    def local_rule_index(self):
+        row = self.rule_table.currentRow()
+        if (
+            self.profile
+            and 0 <= row < len(self.profile.local_rules)
+            and not self.rule_table.isRowHidden(row)
+        ):
+            return row
+        return None
+
     def refresh_rule_controls(self):
         idle = self.task is None and not self.closing
-        local = bool(
-            self.profile and 0 <= self.rule_table.currentRow() < len(self.profile.local_rules)
-        )
+        local = self.local_rule_index() is not None
         self.rule_action_buttons[0].setEnabled(idle and self.profile is not None)
         for button in self.rule_action_buttons[1:]:
             button.setEnabled(idle and local)
@@ -419,17 +427,20 @@ class PresentationMixin:
             action = self.rule_action.currentText()
             hidden = (
                 hidden
-                or (action in {"DIRECT", "REJECT"} and target != action)
+                or (action == "DIRECT" and target != "DIRECT")
+                or (action == "REJECT" and target not in {"REJECT", "REJECT-DROP"})
                 or (action == "Прокси" and target in {"DIRECT", "REJECT", "REJECT-DROP"})
             )
             self.rule_table.setRowHidden(row, hidden)
             visible += not hidden
         self.rule_count.setText(f"{visible} из {self.rule_table.rowCount()}")
+        self.refresh_rule_controls()
 
-    def refresh_dashboard(self):
+    def refresh_dashboard(self, *, refresh_routes=True):
         self.refresh_subscription_notices()
         self.refresh_session_visibility()
-        self.update_network_tag()
+        if refresh_routes:
+            self.update_network_tag()
         if not self.connected and not self.task:
             self.state.setText(
                 ("VPN отключён" if self.settings.tun else "Прокси отключён")
@@ -471,7 +482,8 @@ class PresentationMixin:
             else "Локальный прокси"
         )
         self.mode_badge.setText(mode)
-        self.update_route_pill()
+        if refresh_routes:
+            self.update_route_pill()
         if quota["expired"] or quota["exhausted"]:
             self.quota_labels[1 if quota["expired"] else 0][1].setText("Обновите подписку")
 

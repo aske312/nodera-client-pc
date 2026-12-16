@@ -18,6 +18,7 @@ class RuleCache:
         self.directory = root / "rule-cache"
         self.entries = []
         self.seen = {}
+        self._next_prune_at = 0.0
         self.log = log
         runtime = runtime.resolve()
         for name, provider in config.get("rule-providers", {}).items():
@@ -67,6 +68,7 @@ class RuleCache:
                 )
 
     def capture(self):
+        changed = False
         for name, cache, source in self.entries:
             try:
                 if not source.is_file():
@@ -80,9 +82,14 @@ class RuleCache:
                     continue  # Retry after the core finishes updating the file.
                 atomic_write(cache, protect(struct.pack("<d", state.st_mtime) + payload))
                 self.seen[name] = marker
+                changed = True
                 self.log(f"event=rule_cache_saved provider={name} bytes={len(payload)}")
             except (OSError, ClientError):
                 self.log(f"event=rule_cache_save_failed provider={name}")
+        now = time.monotonic()
+        if not changed and now < self._next_prune_at:
+            return
+        self._next_prune_at = now + 60
         try:
             if self.directory.is_dir():
                 files = sorted(

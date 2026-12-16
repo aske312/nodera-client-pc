@@ -500,7 +500,10 @@ class MainWindow(
                 elif group.get("type") == "LoadBalance":
                     current_routes.update(self.flow_monitor.active_routes)
             active_routes = current_routes | self.flow_monitor.active_routes
-            members = list(group["members"])
+            members = []
+            for member in group["members"]:
+                measured = self.delay_results.get((profile.id, member["name"])) if profile else None
+                members.append({**member, "delay": measured["value"]} if measured else member)
             if self.server_sort.currentData() == "name":
                 members.sort(key=lambda node: node["name"].casefold())
             elif self.server_sort.currentData() == "delay":
@@ -511,7 +514,7 @@ class MainWindow(
                         else float("inf")
                     )
                 )
-            desired = [node["name"] for node in members]
+            desired = {node["name"] for node in members}
             existing = {
                 self.node_list.item(index).data(Qt.ItemDataRole.UserRole): self.node_list.item(
                     index
@@ -528,8 +531,6 @@ class MainWindow(
                     if self.profile
                     else None
                 )
-                if measured:
-                    node = {**node, "delay": measured["value"]}
                 delay = (
                     "не проверен"
                     if node["delay"] is None
@@ -1214,8 +1215,8 @@ class MainWindow(
             self.stat_rates[2].setText(f"Сеанс {minutes:02}:{seconds:02}")
             hours, remainder = divmod(data["uptime"], 3600)
             self.session_time.setText(f"{hours:02}:{remainder // 60:02}:{remainder % 60:02}")
-            self.refresh_dashboard()
             self.set_groups(data["groups"])
+            self.refresh_dashboard(refresh_routes=False)
 
         def failed(message):
             self._report_stats = None
