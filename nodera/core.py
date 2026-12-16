@@ -29,8 +29,10 @@ from nodera.geodata import prepare_session_geodata
 from nodera.journal import Journal, profile_secrets, redact
 from nodera.models import ClientError, Profile, Settings, visible_proxies
 from nodera.ports import choose_ports, listener_owners
+from nodera.pro_provenance import is_verified_profile
 from nodera.profile_view import effective_tun
 from nodera.provider_cache import RuleCache
+from nodera.report_transport import configure as configure_reports
 from nodera.route_health import RouteHealth
 from nodera.storage import atomic_write
 from nodera.system_proxy import SystemProxy
@@ -129,6 +131,8 @@ def runtime_config(
     secret: str,
     local_rules=None,
     fake_ip_range=None,
+    reports_port=0,
+    reports_secret="",
 ) -> dict:
     # Server supplies routing; Nodera owns all local listeners and control surfaces.
     result = copy.deepcopy({key: value for key, value in config.items() if key in REMOTE_KEYS})
@@ -205,6 +209,7 @@ def runtime_config(
             "tun": tun,
         }
     )
+    configure_reports(result, config, reports_port, reports_secret)
     return result
 
 
@@ -363,6 +368,9 @@ class Core:
         self.job: ProcessJob | None = None
         self.port = 0
         self.mixed_port = 0
+        self.reports_port = 0
+        self.reports_secret = ""
+        self._reports_target = None
         self.secret = ""
         self.group_names: list[str] = []
         self.node_names: list[str] = []
@@ -454,6 +462,10 @@ class Core:
     def _start(self, profile, settings, binary):
         self._session_settings = copy.deepcopy(settings)
         self.secret = secrets.token_urlsafe(32)
+        self.reports_secret = secrets.token_hex(32)
+        self.reports_port = free_port()
+        while self.reports_port in (self.port, self.mixed_port):
+            self.reports_port = free_port()
         self.root.mkdir(parents=True, exist_ok=True)
         self.runtime = Path(tempfile.mkdtemp(prefix="session-", dir=self.root))
         try:
@@ -463,7 +475,8 @@ class Core:
             config_path = self.runtime / "config.yaml"
             address_range = choose_tun_range() if settings.tun else None
             config = runtime_config(
-                profile.config, settings, self.port, self.secret, profile.local_rules, address_range
+                profile.config, settings, self.port, self.secret, profile.local_rules, address_range,
+                self.reports_port if is_verified_profile(profile) else 0, self.reports_secret,
             )
             if self.outbound_interface:
                 config["interface-name"] = self.outbound_interface
@@ -471,7 +484,11 @@ class Core:
                 self.root.parent, profile, config, self.runtime, self._record
             )
             self._rule_cache.restore()
-            self._session_secrets = (*profile_secrets(profile), self.secret)
+            self._session_secrets = (*profile_secrets(profile), self.secret, self.reports_secret)
+            self._reports_target = (profile.id, profile.url) if config.get("listeners") else None
+            listener_ports = (self.mixed_port, self.port) + (
+                (self.reports_port,) if self._reports_target else ()
+            )
             self._record(
                 f"event=session_prepared session={self.runtime.name} proxy_port={settings.mixed_port} api_port={self.port} tun_range={address_range or '-'}"
             )
@@ -551,7 +568,7 @@ class Core:
                     and not self._stop_requested.is_set()
                 ):
                     now = time.monotonic()
-                    owners = listener_owners(self.mixed_port, self.port)
+                    owners = listener_owners(*listener_ports)
                     if now - last_progress >= 5:
                         self._record(
                             f"event=start_progress pid={self.process.pid} elapsed_ms={int((now - self._start_time) * 1000)} remaining_ms={max(0, int((deadline - now) * 1000))} tun_pending={tun_pending} listeners={owners}"
@@ -626,7 +643,7 @@ class Core:
                 raise ClientError(
                     "Windows не завершила запуск TUN за 30 секунд. Подробности — в журнале ядра."
                 )
-            owners = listener_owners(self.mixed_port, self.port)
+            owners = listener_owners(*listener_ports)
             if any(pids and self.process.pid not in pids for pids in owners.values()):
                 raise PortConflict()
             if (
@@ -876,7 +893,9 @@ class Core:
             raise ClientError("Подключение завершилось до применения подписки.")
         before = copy.deepcopy(self._base_config)
         config = runtime_config(
-            profile.config, self._session_settings, self.port, self.secret, profile.local_rules
+            profile.config, self._session_settings, self.port, self.secret, profile.local_rules,
+            reports_port=self.reports_port if is_verified_profile(profile) else 0,
+            reports_secret=self.reports_secret,
         )
         if self.outbound_interface:
             config["interface-name"] = self.outbound_interface
@@ -976,12 +995,21 @@ class Core:
                 ) from exc
         self._base_config = copy.deepcopy(config)
         self._policy_mode = config["mode"]
+        self._reports_target = (profile.id, profile.url) if config.get("listeners") else None
         self.group_names, self.node_names = names, nodes
         self.forced_server = profile.forced_server
         self.route_health, self.frozen_routes = RouteHealth(), {}
         self._rule_cache = cache
         self._record("event=subscription_applied_live")
         return groups
+
+    def reports_proxy(self, profile):
+        if (
+            not self.running or self._reports_target != (profile.id, profile.url)
+            or not self.reports_port or not self.reports_secret
+        ):
+            return None
+        return f"http://reports:{self.reports_secret}@127.0.0.1:{self.reports_port}"
 
     def restore_selections(self, selections: dict[str, str]) -> None:
         if not selections:
@@ -1050,6 +1078,9 @@ class Core:
         self.node_names = []
         self._traffic_sample = None
         self.mixed_port = 0
+        self.reports_port = 0
+        self.reports_secret = ""
+        self._reports_target = None
 
     def _read_output(self, process, secrets):
         try:

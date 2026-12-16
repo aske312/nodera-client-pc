@@ -1364,9 +1364,9 @@ class MainWindow(
             ],
         }
         proxy = (
-            self.channel_request_proxy()
+            getattr(self.core, "reports_proxy", lambda profile: None)(profile)
             if state == "connected"
-            else getattr(self, "subscription_proxy", None)
+            else None
         )
         self.client_reporter.observe(
             profile, self.settings, epoch, counters, diagnostics, events, proxy=proxy

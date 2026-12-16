@@ -13,6 +13,7 @@ import httpx
 from nodera import __version__
 from nodera.models import ClientError
 from nodera.pro_provenance import is_verified_profile
+from nodera.report_transport import protected_proxy
 from nodera.subscription import validate_url
 
 INTERVAL = 30
@@ -119,6 +120,8 @@ def build_report(session_id, counters, diagnostics, events=()):
 def send_report(profile, device_id, payload, *, proxy=None, transport=None):
     if not supported(profile):
         return "unsupported", INTERVAL
+    if not protected_proxy(proxy):
+        return "waiting", INTERVAL
     if profile.reports_diagnostics is not True:
         payload = {key: value for key, value in payload.items() if key != "diagnostics"}
     # Reuse the application's device/HWID headers; no second device identity.
@@ -129,8 +132,7 @@ def send_report(profile, device_id, payload, *, proxy=None, transport=None):
             timeout=httpx.Timeout(8, connect=4),
             follow_redirects=False,
             trust_env=False,
-            proxy=proxy,
-            transport=transport,
+            transport=transport or httpx.HTTPTransport(proxy=proxy, trust_env=False),
         ) as client:
             with client.stream(
                 "POST", reports_url(profile.url), headers=command_headers(device_id), json=payload

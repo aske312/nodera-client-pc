@@ -5,6 +5,7 @@ import threading
 import time
 from dataclasses import replace
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -19,6 +20,49 @@ from nodera.storage import Store
 from nodera.subscription import fetch_profile
 from nodera.ui import MainWindow
 
+REPORT_PROXY = "http://reports:session-key@127.0.0.1:19090"
+
+
+@pytest.mark.parametrize("state,tun,expected", [
+    ("connected", False, REPORT_PROXY), ("connected", True, REPORT_PROXY),
+    ("failed", False, None), ("disconnected", True, None),
+])
+def test_ui_reports_only_use_dedicated_transport(profile, state, tun, expected):
+    calls = []
+    window = SimpleNamespace(
+        profile=profile, session_profile=profile,
+        settings=Settings(client_reports_notice_version=reports.NOTICE_VERSION),
+        connected=state == "connected", session_tun=tun,
+        subscription_proxy="http://127.0.0.1:7890", _report_stats={},
+        core=SimpleNamespace(reports_proxy=lambda value: REPORT_PROXY),
+        network_state="unverified", network_checked_wall=0,
+        client_reporter=SimpleNamespace(observe=lambda *args, **kwargs: calls.append(kwargs)),
+    )
+    MainWindow.report_client_state(window, state)
+    assert calls == [{"proxy": expected}]
+
+
+@pytest.mark.parametrize("proxy", [None, "http://127.0.0.1:7890", "http://remote.example:7890"])
+def test_reports_without_dedicated_relay_transport_never_open_a_client(profile, monkeypatch, proxy):
+    def forbidden(*args, **kwargs):
+        pytest.fail("A report without its Relay transport must not open HTTP")
+
+    monkeypatch.setattr(reports.httpx, "Client", forbidden)
+    assert reports.send_report(profile, "device", {}, proxy=proxy) == ("waiting", 30)
+
+
+def test_failed_relay_transport_has_no_direct_retry(profile, monkeypatch):
+    calls = []
+
+    def transport(**kwargs):
+        calls.append(kwargs)
+        return httpx.MockTransport(lambda request: (_ for _ in ()).throw(
+            httpx.ConnectError("Relay unavailable", request=request)
+        ))
+
+    monkeypatch.setattr(httpx, "HTTPTransport", transport)
+    assert reports.send_report(profile, "device", {}, proxy=REPORT_PROXY) == ("unknown", 30)
+    assert calls == [{"proxy": REPORT_PROXY, "trust_env": False}]
 
 @pytest.fixture
 def profile():
@@ -219,7 +263,9 @@ def test_transport_is_pro_only_same_origin_and_uses_existing_device_identity(pro
         == "unsupported"
     )
     assert requests == []
-    assert reports.send_report(profile, "device", payload, transport=transport)[0] == "sent"
+    assert reports.send_report(
+        profile, "device", payload, proxy=REPORT_PROXY, transport=transport
+    )[0] == "sent"
     assert str(requests[0].url) == "https://server.example/s/private-token/reports"
     assert requests[0].headers["X-Device-ID"] == "device"
     assert requests[0].headers["X-Client-Name"] == "Nodera"
@@ -247,7 +293,8 @@ def test_older_reports_v1_server_receives_only_its_supported_numeric_fields(prof
     payload = reports.build_report("session", {"upload": 3}, observation())
     assert (
         reports.send_report(
-            replace(profile, reports_diagnostics=False), "device", payload, transport=transport
+            replace(profile, reports_diagnostics=False), "device", payload,
+            proxy=REPORT_PROXY, transport=transport
         )[0]
         == "sent"
     )
@@ -270,7 +317,7 @@ def test_redirects_limits_and_failures_never_repeat_a_post(profile, status, expe
         )
 
     state, delay = reports.send_report(
-        profile, "device", {}, transport=httpx.MockTransport(receive)
+        profile, "device", {}, proxy=REPORT_PROXY, transport=httpx.MockTransport(receive)
     )
     assert state == expected
     assert delay == (45 if status == 429 else 30)
