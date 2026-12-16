@@ -43,13 +43,13 @@ def candidate_source(data, plan):
 
 def main():
     tag = os.environ.get("RELEASE_TAG", "")
-    candidate = "-rc." in tag if tag else os.environ.get("GITHUB_REF") == "refs/heads/pc-test"
-    branch = "pc-test" if candidate else "pc-prod"
+    candidate = "-rc." in tag if tag else os.environ.get("GITHUB_REF") == "refs/heads/test-pc"
+    branch = "test-pc" if candidate else "pc-prod"
     if not tag and os.environ.get("GITHUB_REF") not in (
-        "refs/heads/pc-test",
+        "refs/heads/test-pc",
         "refs/heads/pc-prod",
     ):
-        raise ValueError("Artifact builds must run from pc-test or pc-prod")
+        raise ValueError("Artifact builds must run from test-pc or pc-prod")
     subprocess.run(["git", "fetch", "origin", branch], cwd=ROOT, check=True)
     subprocess.run(
         ["git", "merge-base", "--is-ancestor", "HEAD", "origin/" + branch],

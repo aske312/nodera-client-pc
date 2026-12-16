@@ -5,7 +5,7 @@
 # PC development
 
 Source: public `aske312/nodera-client-pc`.
-Stable/default branch: `pc-prod`; development branch: `pc-test`.
+Stable/default branch: `pc-prod`; development branch: `test-pc`.
 The current application and installer target Windows 10/11 x64. Branch names do
 not imply that Linux or macOS builds are available.
 

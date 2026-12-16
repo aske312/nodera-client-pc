@@ -63,6 +63,27 @@ def test_candidate_reuse_numbering_and_exact_tree_promotion(repo):
         policy.release_plan(repo, channel="production")
 
 
+def test_artifact_build_uses_new_test_branch_and_rejects_retired_name(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    validation = load_script("validate_release")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(validation, "ROOT", tmp_path)
+    monkeypatch.setenv("RELEASE_TAG", "")
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/test-pc")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    calls = []
+    monkeypatch.setattr(validation.subprocess, "run", lambda args, **kwargs: calls.append(args))
+    monkeypatch.setattr(
+        validation, "release_plan", lambda **kwargs: {"release_version": "1.7.3-rc.1"}
+    )
+    validation.main()
+    assert calls[0] == ["git", "fetch", "origin", "test-pc"]
+    assert calls[1][-1] == "origin/test-pc"
+    monkeypatch.setenv("GITHUB_REF", "refs/heads/pc-test")
+    with pytest.raises(ValueError, match="test-pc or pc-prod"):
+        validation.main()
+
+
 def test_published_version_cannot_identify_different_code(repo):
     git(repo, "tag", "v1.7.3")
     (repo / "feature.txt").write_text("changed")
