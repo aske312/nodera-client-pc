@@ -34,12 +34,12 @@ class UpdateCenterMixin:
         self.notified_updates = ()
         self.component_update_notes = []
         panel = QFrame()
-        panel.setObjectName("applicationUpdates")
-        panel.setMaximumWidth(780)
+        panel.setObjectName("v4AboutUpdates")
+        panel.setMaximumWidth(900)
         content = QVBoxLayout(panel)
-        content.setContentsMargins(16, 14, 16, 14)
-        content.setSpacing(8)
-        content.addWidget(label("Обновления", "profileName"))
+        content.setContentsMargins(14, 10, 14, 10)
+        content.setSpacing(7)
+        content.addWidget(label("Компоненты и обновления", "profileName"))
         self.update_status = label(
             "Nodera, ядро Mihomo и базы правил."
             if self.app_updates_enabled

@@ -47,7 +47,7 @@ from nodera.route_inventory import route_inventory
 from nodera.rule_editor import RuleDialog
 from nodera.server_assets import flag_pixmap
 from nodera.versioning import build_info, version_text
-from nodera.widgets import NodeList, app_icon, label
+from nodera.widgets import NodeList, app_icon, label, work_header
 from nodera.workers import GeoTask
 
 
@@ -152,27 +152,8 @@ class WorkbenchMixin:
             self.diagnose()
 
     def build_application(self):
-        layout = self.page("О программе")
+        layout = self.page("")
         self.application_page = self.stack.widget(self.stack.count() - 1)
-        panel = QWidget()
-        panel.setObjectName("applicationCard")
-        panel.setMaximumWidth(780)
-        panel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
-        self.application_panel = panel
-        content = QVBoxLayout(panel)
-        content.setContentsMargins(18, 18, 18, 18)
-        content.setSpacing(14)
-        row = QHBoxLayout()
-        icon = label("")
-        icon.setPixmap(app_icon().pixmap(40, 40))
-        icon.setFixedSize(40, 40)
-        row.setSpacing(12)
-        row.addWidget(icon)
-        column = QVBoxLayout()
-        column.setSpacing(2)
-        column.addWidget(label("Nodera", "dashboardProfile"))
-        column.addWidget(label("Клиент для безопасных подключений на Windows", "muted", True))
-        row.addLayout(column, 1)
         os_name, os_release = windows_identity()
         self.application_values = {
             "Версия приложения": __version__,
@@ -183,42 +164,9 @@ class WorkbenchMixin:
             "Подписки": "Mihomo YAML · автоматическое и ручное обновление",
             "Хранение": "Локально · Windows DPAPI",
         }
-        content.addLayout(row)
-        self.application_version = wrapping_label(version_text(), "muted")
-        self.application_version.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-        content.addWidget(self.application_version)
-        divider = QFrame()
-        divider.setObjectName("aboutDivider")
-        divider.setFixedHeight(1)
-        content.addWidget(divider)
-        self.application_details = QWidget()
-        details = QVBoxLayout(self.application_details)
-        details.setContentsMargins(0, 0, 0, 0)
-        details.setSpacing(10)
-        form = QFormLayout()
-        form.setVerticalSpacing(10)
-        form.setHorizontalSpacing(24)
-        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        self.application_detail_values = {}
-        for caption, text in (
-            ("Ядро", self.application_values["Ядро"]),
-            ("Система", self.application_values["Система"]),
-            ("Режимы", self.application_values["Режимы"]),
-            ("Данные", str(self.store.root)),
-        ):
-            value = wrapping_label(text)
-            value.setAccessibleDescription(text)
-            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            form.addRow(label(caption, "muted"), value)
-            self.application_detail_values[caption] = value
-        details.addLayout(form)
-        content.addWidget(self.application_details)
+        header, tools, _ = work_header("О программе", "Клиент для Windows · Proxy / TUN")
         copy_info = QPushButton("Копировать сведения")
-        copy_info.setObjectName("quietAction")
+        copy_info.setObjectName("v4Tool")
         copy_info.clicked.connect(
             lambda: QApplication.clipboard().setText(
                 "Nodera "
@@ -233,9 +181,170 @@ class WorkbenchMixin:
             )
         )
         self.application_copy_info = copy_info
-        content.addWidget(copy_info, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(panel)
-        self.build_updates(layout)
+        tools.addWidget(copy_info)
+        layout.addWidget(header)
+
+        surface = QFrame()
+        surface.setObjectName("v4AboutSurface")
+        surface.setMaximumWidth(900)
+        self.application_panel = surface
+        content = QVBoxLayout(surface)
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
+
+        identity = QFrame()
+        identity.setObjectName("v4AboutIdentity")
+        identity_row = QHBoxLayout(identity)
+        identity_row.setContentsMargins(16, 14, 16, 14)
+        identity_row.setSpacing(13)
+        icon = label("")
+        icon.setPixmap(app_icon().pixmap(68, 68))
+        icon.setFixedSize(68, 68)
+        identity_row.addWidget(icon)
+        about_column = QVBoxLayout()
+        about_column.setSpacing(2)
+        about_column.addWidget(label("Nodera", "v4AboutName"))
+        self.application_version = wrapping_label(version_text(), "v4Caption")
+        self.application_version.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        about_column.addWidget(self.application_version)
+        about_column.addWidget(
+            label("Клиент для Windows · Proxy / TUN (VPN)", "v4ComponentDetail", True)
+        )
+        identity_row.addLayout(about_column, 1)
+        identity_row.addWidget(
+            label(build_info()["build"], "v4AboutBuild"), 0, Qt.AlignmentFlag.AlignTop
+        )
+        content.addWidget(identity)
+
+        self.application_details = QWidget()
+        details = QHBoxLayout(self.application_details)
+        details.setContentsMargins(0, 10, 0, 10)
+        details.setSpacing(18)
+        self.application_detail_values = {}
+        for captions in (
+            (
+                ("Ядро", self.application_values["Ядро"]),
+                ("Платформа", self.application_values["Система"]),
+                ("Режимы работы", self.application_values["Режимы"]),
+                (
+                    "Активный режим",
+                    "TUN (VPN)" if self.settings.tun else "Proxy (HTTP / SOCKS5)",
+                ),
+            ),
+            (
+                ("Хранение", self.application_values["Хранение"]),
+                ("Подписки", self.application_values["Подписки"]),
+                ("Сборка", self.application_values["Сборка"]),
+                ("Данные", str(self.store.root)),
+            ),
+        ):
+            section = QVBoxLayout()
+            section.setSpacing(3)
+            section.addWidget(
+                label(
+                    "Компоненты и система" if captions[0][0] == "Ядро" else "Конфигурация и данные",
+                    "v4DetailHeading",
+                )
+            )
+            form = QFormLayout()
+            form.setVerticalSpacing(6)
+            form.setHorizontalSpacing(16)
+            form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+            for caption, text in captions:
+                value = wrapping_label(text, "v4InspectValue")
+                value.setAccessibleDescription(text)
+                value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                form.addRow(label(caption, "v4InspectKv"), value)
+                self.application_detail_values[caption] = value
+            section.addLayout(form)
+            details.addLayout(section, 1)
+
+        self.build_updates(content)
+
+        components = QFrame()
+        components.setObjectName("v4ComponentList")
+        component_layout = QVBoxLayout(components)
+        component_layout.setContentsMargins(0, 0, 0, 0)
+        component_layout.setSpacing(0)
+        entries = (
+            (
+                "app",
+                "Nodera",
+                __version__,
+                build_info()["build"],
+                "Локальная сборка" if not self.app_updates_enabled else "Текущая версия",
+            ),
+            (
+                "core",
+                "Ядро Mihomo",
+                core_manifest()["version"].removeprefix("v"),
+                "Windows x64 · совместимая сборка",
+                "В комплекте",
+            ),
+            (
+                "geodata",
+                "Базы правил и GeoIP",
+                "Встроенные базы",
+                "Country · GeoIP · GeoSite · ASN",
+                "В комплекте",
+            ),
+        )
+        for key, name, version, detail, status in entries:
+            if key in self.available_updates:
+                status, state = "Пакет доступен", "available"
+            elif key != "app" and getattr(self, key + "_manager").state().get("active"):
+                status, state = "Применено", "ok"
+            else:
+                state = "ok" if key == "app" else ""
+            row = QFrame()
+            row.setObjectName("v4ComponentRow")
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(14, 9, 14, 9)
+            row_layout.setSpacing(9)
+            row_layout.addWidget(label("◆", "v4ComponentDetail"), 0)
+            info = QVBoxLayout()
+            info.setSpacing(1)
+            info.addWidget(label(f"{name} · {version}", "v4ComponentName"))
+            info.addWidget(label(detail, "v4ComponentDetail", True))
+            row_layout.addLayout(info, 1)
+            state_label = label(status, "v4ComponentStatus")
+            state_label.setProperty("state", state)
+            row_layout.addWidget(state_label)
+            action = (
+                "Через сборку"
+                if key == "app"
+                else "Откат готов"
+                if getattr(self, key + "_manager").state().get("previous")
+                else "Обновление доступно"
+                if key in self.available_updates
+                else "В комплекте"
+            )
+            row_layout.addWidget(label(action, "v4ComponentAction"))
+            component_layout.addWidget(row)
+        content.addWidget(components)
+
+        content.addWidget(self.application_details)
+        layout.addWidget(surface)
+
+        tools_row = QHBoxLayout()
+        tools_row.setSpacing(8)
+        tools_row.addWidget(
+            label(
+                "Сведения берутся из установленного клиента и загруженных компонентов.",
+                "v4Note",
+                True,
+            ),
+            1,
+        )
+        diagnostics = QPushButton("Диагностика")
+        diagnostics.setObjectName("v4Tool")
+        diagnostics.clicked.connect(lambda: self.navigation.choose(5))
+        tools_row.addWidget(diagnostics)
+        layout.addLayout(tools_row)
         layout.addStretch(1)
 
     def update_proxy(self):
@@ -1080,7 +1189,7 @@ class WorkbenchMixin:
             self.library = self.library.upsert(profile)
             self.refresh_library()
             self.refresh_policy()
-            self.rules_pending.setText(
+            self.set_rules_pending(
                 "Правила сохранены. Переподключитесь для применения."
                 if self.connected
                 else "Правила сохраняются отдельно от подписки."

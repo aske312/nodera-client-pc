@@ -5,6 +5,7 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -30,6 +31,7 @@ from nodera.widgets import (
     RouteButton,
     label,
     line_icon,
+    work_header,
 )
 
 
@@ -276,46 +278,104 @@ class PresentationMixin:
         self.route_panel.hide()
 
     def build_routes(self):
-        layout = self.page("Правила")
-        row = QHBoxLayout()
+        layout = self.page("")
+        header, tools, self.rule_caption = work_header("Правила", "Профиль ещё не загружен")
+        self.rule_action_buttons = []
+        add = QPushButton("Добавить правило")
+        add.setObjectName("v4Primary")
+        add.clicked.connect(lambda: self.edit_local_rule())
+        self.rule_action_buttons.append(add)
+        tools.addWidget(add)
+        for text, callback in (
+            ("Изменить", lambda: self.edit_local_rule(True)),
+            ("Удалить", self.delete_local_rule),
+        ):
+            button = QPushButton(text)
+            button.setObjectName("v4Tool")
+            button.clicked.connect(callback)
+            self.rule_action_buttons.append(button)
+            tools.addWidget(button)
+        layout.addWidget(header)
+
+        subrail = QFrame()
+        subrail.setObjectName("v4Subrail")
+        metrics = QHBoxLayout(subrail)
+        metrics.setContentsMargins(2, 6, 2, 8)
+        metrics.setSpacing(10)
         self.policy_labels = []
-        for heading in ("МАРШРУТЫ", "DNS", "ПРАВИЛА"):
-            column = QVBoxLayout()
-            column.setSpacing(2)
-            column.addWidget(label(heading, "eyebrow"))
-            value = label("—", "statValue", True)
+        for heading in ("Маршрутизация", "DNS", "Правил"):
+            part = QHBoxLayout()
+            part.setSpacing(5)
+            part.addWidget(label(heading, "v4MetricLabel"))
+            value = label("—", "v4MetricValue")
             detail = label("Профиль ещё не загружен", "muted", True)
             detail.hide()
-            column.addWidget(value)
-            column.addWidget(detail)
+            part.addWidget(value)
+            part.addWidget(detail)
             self.policy_labels.append((value, detail))
-            row.addLayout(column, 1)
-        layout.addLayout(row)
-        self.policy_note = label("", "muted", True)
+            metrics.addLayout(part)
+            if heading != "Правил":
+                pipe = QFrame()
+                pipe.setObjectName("v4Pipe")
+                metrics.addWidget(pipe)
+        metrics.addStretch(1)
+        self.rule_status_chip = label("Без изменений", "v4Chip")
+        metrics.addWidget(self.rule_status_chip)
+        layout.addWidget(subrail)
+        self.policy_note = label("", "v4Note", True)
         self.policy_note.hide()
         layout.addWidget(self.policy_note)
+
+        filters = QFrame()
+        filters.setObjectName("v4Filter")
+        filter_row = QHBoxLayout(filters)
+        filter_row.setContentsMargins(0, 6, 0, 4)
+        filter_row.setSpacing(7)
         self.rule_search = QLineEdit()
-        self.rule_search.setPlaceholderText("Поиск правила")
+        self.rule_search.setObjectName("v4Search")
+        self.rule_search.setPlaceholderText("Домен, IP, процесс…")
         self.rule_search.textChanged.connect(self.filter_rules)
-        filters = QHBoxLayout()
+        filter_row.addWidget(self.rule_search, 2)
         self.rule_origin = QComboBox()
-        self.rule_origin.addItems(["Все правила", "Локальные", "Подписка"])
+        self.rule_origin.addItems(["Все", "Локальные", "Подписка"])
+        self.rule_origin.hide()
         self.rule_origin.currentIndexChanged.connect(self.filter_rules)
+        self.rule_origin.currentIndexChanged.connect(self.refresh_rule_origin_buttons)
+        self.rule_origin_group = QButtonGroup(filters)
+        self.rule_origin_group.setExclusive(True)
+        self.rule_origin_buttons = []
+        for index, text in enumerate(("Все", "Локальные", "Подписка")):
+            button = QPushButton(text)
+            button.setObjectName("v4Segment")
+            button.setCheckable(True)
+            button.setChecked(index == 0)
+            button.clicked.connect(
+                lambda checked=False, index=index: self.rule_origin.setCurrentIndex(index)
+            )
+            self.rule_origin_group.addButton(button, index)
+            self.rule_origin_buttons.append(button)
+            filter_row.addWidget(button)
         self.rule_action = QComboBox()
-        self.rule_action.addItems(["Все действия", "DIRECT", "REJECT", "Прокси"])
+        self.rule_action.setObjectName("v4Select")
+        self.rule_action.addItems(["Все", "DIRECT", "REJECT", "Прокси"])
         self.rule_action.currentIndexChanged.connect(self.filter_rules)
-        filters.addWidget(self.rule_search, 2)
-        filters.addWidget(self.rule_origin)
-        filters.addWidget(self.rule_action)
-        layout.addLayout(filters)
+        filter_row.addWidget(self.rule_action)
+        layout.addWidget(filters)
+
+        surface = QFrame()
+        surface.setObjectName("v4Surface")
+        surface_layout = QVBoxLayout(surface)
+        surface_layout.setContentsMargins(0, 0, 0, 0)
+        surface_layout.setSpacing(0)
         self.rule_table = QTableWidget(0, 4)
+        self.rule_table.setObjectName("v4RuleTable")
         self.rule_table.setHorizontalHeaderLabels(["Тип", "Условие", "Действие", "Источник"])
         self.rule_table.verticalHeader().hide()
         self.rule_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.rule_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.rule_table.setShowGrid(False)
-        self.rule_table.setMinimumHeight(180)
-        self.rule_table.verticalHeader().setDefaultSectionSize(26)
+        self.rule_table.setMinimumHeight(220)
+        self.rule_table.verticalHeader().setDefaultSectionSize(32)
         self.rule_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
         )
@@ -323,31 +383,29 @@ class PresentationMixin:
         self.rule_table.horizontalHeader().setSectionResizeMode(
             2, QHeaderView.ResizeMode.ResizeToContents
         )
-        layout.addWidget(self.rule_table, 1)
-        actions = QHBoxLayout()
-        self.rule_action_buttons = []
-        for text, callback in (
-            ("Добавить", lambda: self.edit_local_rule()),
-            ("Изменить", lambda: self.edit_local_rule(True)),
-            ("Удалить", self.delete_local_rule),
-        ):
-            button = QPushButton(text)
-            button.clicked.connect(callback)
-            self.rule_action_buttons.append(button)
-            actions.addWidget(button)
-        self.rules_apply_button = QPushButton("Переподключить")
-        self.rules_apply_button.clicked.connect(self.restart_connection)
-        actions.addWidget(self.rules_apply_button)
-        layout.addLayout(actions)
-        self.rules_pending = label(
-            "Локальные правила применяются первыми. Правила подписки доступны только для чтения.",
-            "muted",
+        surface_layout.addWidget(self.rule_table, 1)
+        layout.addWidget(surface, 1)
+
+        bottom = QHBoxLayout()
+        bottom.setSpacing(8)
+        note = label(
+            "Локальные правила проверяются первыми. Подписка доступна только для чтения.",
+            "v4Note",
             True,
         )
+        bottom.addWidget(note, 1)
+        self.rule_count = label("", "v4Note")
+        bottom.addWidget(self.rule_count)
+        self.rules_apply_button = QPushButton("Переподключить")
+        self.rules_apply_button.setObjectName("v4Primary")
+        self.rules_apply_button.clicked.connect(self.restart_connection)
+        bottom.addWidget(self.rules_apply_button)
+        layout.addLayout(bottom)
+        self.rules_pending = label("", "v4Note", True)
+        self.rules_pending.hide()
         layout.addWidget(self.rules_pending)
-        self.rule_count = label("", "muted")
-        layout.addWidget(self.rule_count)
         self.rule_table.currentCellChanged.connect(lambda *_: self.refresh_rule_controls())
+        self.refresh_rule_origin_buttons()
 
     def local_rule_index(self):
         row = self.rule_table.currentRow()
@@ -365,6 +423,27 @@ class PresentationMixin:
         self.rule_action_buttons[0].setEnabled(idle and self.profile is not None)
         for button in self.rule_action_buttons[1:]:
             button.setEnabled(idle and local)
+
+    def refresh_rule_origin_buttons(self):
+        if not hasattr(self, "rule_origin_buttons"):
+            return
+        total = self.rule_table.rowCount() if hasattr(self, "rule_table") else 0
+        local = len(self.profile.local_rules) if self.profile else 0
+        counts = (total, local, total - local)
+        for index, button in enumerate(self.rule_origin_buttons):
+            button.setText(f"{button.text().split()[0]} · {counts[index]}")
+            button.setChecked(index == self.rule_origin.currentIndex())
+
+    def set_rules_pending(self, text):
+        self.rules_pending.setText(text)
+        self.rules_pending.setVisible(bool(text))
+        chip = getattr(self, "rule_status_chip", None)
+        if chip is not None:
+            pending = "Переподключитесь" in text
+            chip.setText("Ожидают применения" if pending else "Без изменений")
+            chip.setProperty("pending", pending)
+            chip.style().unpolish(chip)
+            chip.style().polish(chip)
 
     def refresh_policy(self):
         view = policy_view(self.profile)
@@ -388,18 +467,14 @@ class PresentationMixin:
             self.policy_labels[0][1].setText(
                 f"Правил приложений: {view['processes']} · Блокирующих: {view['blocked']}"
             )
-            self.policy_labels[1][0].setText(
-                "DNS по маршрутам"
-                if view["route_dns"]
-                else "DNS профиля"
-                if view["dns_enabled"]
-                else "DNS не включён"
-            )
+            self.policy_labels[1][0].setText(view["dns_mode"] or "Выключен")
             self.policy_labels[1][1].setText(
-                f"{view['dns_mode']} · " + (", ".join(view["resolvers"]) or "Резолверы не заданы")
+                ("Через маршруты · " if view["route_dns"] else "")
+                + (", ".join(view["resolvers"]) or "Резолверы не заданы")
             )
             self.policy_labels[2][0].setText(str(len(view["rules"])))
             self.policy_labels[2][1].setText(f"Источников правил: {view['providers']}")
+            self.rule_caption.setText(f"{self.profile.name} · {view['routing']}")
             self.policy_note.setText(
                 "Транспорты: " + (" · ".join(view["protocols"]) or "—") + " · Из профиля"
             )
@@ -407,10 +482,14 @@ class PresentationMixin:
             for value, detail in self.policy_labels:
                 value.setText("—")
                 detail.setText("Нет профиля")
+            self.rule_caption.setText("Профиль ещё не загружен")
             self.policy_note.setText("")
         self.filter_rules()
         for value, detail in self.policy_labels:
             value.setToolTip(detail.text())
+        self.refresh_rule_origin_buttons()
+        if hasattr(self, "rules_pending"):
+            self.set_rules_pending(self.rules_pending.text())
         self.refresh_rule_controls()
 
     def filter_rules(self, *_):

@@ -15,6 +15,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFrame,
+    QHBoxLayout,
     QLabel,
     QListView,
     QListWidget,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QStylePainter,
     QToolTip,
     QVBoxLayout,
+    QWidget,
 )
 
 
@@ -34,6 +36,26 @@ def label(text: str, kind: str = "", wrap: bool = False) -> QLabel:
     widget.setObjectName(kind)
     widget.setWordWrap(wrap)
     return widget
+
+
+def work_header(title, caption):
+    """Build the shared V4 work-page heading and return its tools layout."""
+    container = QWidget()
+    container.setObjectName("v4WorkTitle")
+    layout = QHBoxLayout(container)
+    layout.setContentsMargins(2, 0, 2, 0)
+    layout.setSpacing(10)
+    heading = QVBoxLayout()
+    heading.setSpacing(2)
+    heading.addWidget(label(title, "v4Heading"))
+    caption_label = label(caption, "v4Caption", True)
+    heading.addWidget(caption_label)
+    layout.addLayout(heading)
+    layout.addStretch(1)
+    tools = QHBoxLayout()
+    tools.setSpacing(7)
+    layout.addLayout(tools)
+    return container, tools, caption_label
 
 
 class ElidedLabel(QLabel):

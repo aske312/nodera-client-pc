@@ -20,11 +20,12 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QTreeWidget,
     QTreeWidgetItem,
+    QVBoxLayout,
 )
 
 from nodera.flow_monitor import grouped_flows
 from nodera.profile_view import format_bytes
-from nodera.widgets import label, line_icon
+from nodera.widgets import label, line_icon, work_header
 
 PAYLOAD = Qt.ItemDataRole.UserRole
 IDENTITY = Qt.ItemDataRole.UserRole + 1
@@ -271,45 +272,133 @@ class FlowsMixin:
         self.start_inspection("flows", self.core.connection_snapshot, captured, failed)
 
     def build_flows(self):
-        layout = self.page("Соединения")
-        toolbar = QHBoxLayout()
+        layout = self.page("")
+        header, tools, self.flow_caption = work_header("Потоки", "Мониторинг приложений Nodera")
+        self.flow_pause = QCheckBox("Пауза")
+        self.flow_pause.setObjectName("v4Tool")
+        tools.addWidget(self.flow_pause)
+        layout.addWidget(header)
+
+        subrail = QFrame()
+        subrail.setObjectName("v4Subrail")
+        status = QHBoxLayout(subrail)
+        status.setContentsMargins(2, 6, 2, 8)
+        status.setSpacing(10)
+        self.flow_status = label("Нет активных соединений", "v4MetricLabel", True)
+        status.addWidget(self.flow_status, 1)
+        self.flow_mode_chip = label("Не подключено", "v4Chip")
+        status.addWidget(self.flow_mode_chip)
+        layout.addWidget(subrail)
+
+        filters = QFrame()
+        filters.setObjectName("v4Filter")
+        toolbar = QHBoxLayout(filters)
+        toolbar.setContentsMargins(0, 6, 0, 4)
+        toolbar.setSpacing(7)
         self.flow_search = QLineEdit()
-        self.flow_search.setPlaceholderText("Приложение, домен, IP или маршрут")
+        self.flow_search.setObjectName("v4Search")
+        self.flow_search.setPlaceholderText("Приложение, домен, IP, маршрут…")
         self.flow_search.setClearButtonEnabled(True)
         self.flow_active_only = QCheckBox("Только активные")
         self.flow_browsers_only = QCheckBox("Браузеры")
-        self.flow_pause = QCheckBox("Пауза")
         toolbar.addWidget(self.flow_search, 1)
-        for control in (self.flow_active_only, self.flow_browsers_only, self.flow_pause):
+        for control in (self.flow_active_only, self.flow_browsers_only):
             toolbar.addWidget(control)
-        layout.addLayout(toolbar)
+        layout.addWidget(filters)
+
+        work = QHBoxLayout()
+        work.setSpacing(10)
         self.flow_tabs = QTabWidget()
+        self.flow_tabs.setObjectName("v4FlowTabs")
+        self.flow_tabs.setCornerWidget(
+            label("↓ Получено · ↑ Отправлено", "v4Note"), Qt.Corner.TopRightCorner
+        )
         self.flow_views = []
         for title in ("Приложения", "Сайты", "Все соединения"):
             view = ConnectionBlocks()
             view.setAccessibleName(title + " · раскрывающиеся блоки соединений")
             self.flow_tabs.addTab(view, title)
             self.flow_views.append(view)
-        layout.addWidget(self.flow_tabs, 1)
+        work.addWidget(self.flow_tabs, 3)
+
+        inspector = QFrame()
+        inspector.setObjectName("v4FlowInspector")
+        inspect = QVBoxLayout(inspector)
+        inspect.setContentsMargins(11, 9, 11, 9)
+        inspect.setSpacing(4)
+        head = QHBoxLayout()
+        head.addWidget(label("Детали соединения", "v4InspectHead"), 1)
+        self.flow_inspect_state = label("—", "v4Chip")
+        head.addWidget(self.flow_inspect_state)
+        inspect.addLayout(head)
+        self.flow_inspect_target = label("Выберите соединение в списке", "v4InspectTarget", True)
+        inspect.addWidget(self.flow_inspect_target)
+        self.flow_inspect_meta = label("", "v4InspectMeta", True)
+        inspect.addWidget(self.flow_inspect_meta)
+        totals = QHBoxLayout()
+        self.flow_inspect_rx = label("—", "v4InspectTotals")
+        self.flow_inspect_tx = label("—", "v4InspectTotals")
+        for caption, value in (
+            ("Получено", self.flow_inspect_rx),
+            ("Отправлено", self.flow_inspect_tx),
+        ):
+            column = QVBoxLayout()
+            column.setSpacing(1)
+            column.addWidget(label(caption, "v4InspectKv"))
+            column.addWidget(value)
+            totals.addLayout(column)
+        inspect.addLayout(totals)
+
+        def detail_row(caption):
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            row.addWidget(label(caption, "v4InspectKv"))
+            value = label("—", "v4InspectValue", True)
+            row.addWidget(value, 1)
+            inspect.addLayout(row)
+            return value
+
+        self.flow_inspect_ip = detail_row("IP")
+        self.flow_inspect_route = detail_row("Маршрут")
+        self.flow_inspect_pid = detail_row("PID")
+        self.flow_inspect_network = detail_row("Протокол")
+        self.flow_inspect_rule = label("", "v4InspectRule", True)
+        inspect.addWidget(self.flow_inspect_rule)
+        close = QPushButton("Отключить")
+        close.setObjectName("dangerAction")
+        close.clicked.connect(self.close_selected_flows)
+        self.flow_inspect_close = close
+        inspect.addWidget(close, 0, Qt.AlignmentFlag.AlignLeft)
+        inspect.addStretch(1)
+        work.addWidget(inspector, 2)
+        layout.addLayout(work, 1)
+
         footer = QHBoxLayout()
-        self.flow_summary = label("Подключитесь, чтобы видеть соединения Nodera.", "muted", True)
+        footer.setSpacing(7)
+        self.flow_summary = label("Подключитесь, чтобы видеть соединения Nodera.", "v4Note", True)
         footer.addWidget(self.flow_summary, 1)
+        self.flow_selected_label = label("Не выбрано", "v4Chip")
+        footer.addWidget(self.flow_selected_label)
         collapse = QPushButton("Свернуть все")
+        collapse.setObjectName("v4Tool")
         collapse.clicked.connect(
             lambda: self.flow_views[self.flow_tabs.currentIndex()].collapseAll()
         )
         copy = QPushButton("Копировать")
+        copy.setObjectName("v4Tool")
         copy.clicked.connect(self.copy_flows)
         clear = QPushButton("Очистить недавние")
+        clear.setObjectName("v4Tool")
         clear.clicked.connect(self.clear_recent_flows)
         self.close_flows_button = QPushButton("Отключить выбранное")
+        self.close_flows_button.setObjectName("v4Tool")
         self.close_flows_button.clicked.connect(self.close_selected_flows)
         for view in self.flow_views:
             view.itemSelectionChanged.connect(self.refresh_flow_controls)
         for button in (self.close_flows_button, collapse, copy, clear):
             footer.addWidget(button)
         layout.addLayout(footer)
-        self.flow_note = label("", "muted", True)
+        self.flow_note = label("", "v4Note", True)
         layout.addWidget(self.flow_note)
         for signal in (
             self.flow_search.textChanged,
@@ -337,14 +426,58 @@ class FlowsMixin:
 
     def refresh_flow_controls(self):
         if hasattr(self, "close_flows_button"):
-            self.close_flows_button.setEnabled(
-                bool(
-                    self.connected
-                    and not self.task
-                    and not self.closing
-                    and self.selected_flow_ids()
-                )
-            )
+            ids = self.selected_flow_ids()
+            enabled = bool(self.connected and not self.task and not self.closing and ids)
+            self.close_flows_button.setEnabled(enabled)
+            if hasattr(self, "flow_inspect_close"):
+                self.flow_inspect_close.setEnabled(enabled)
+            if hasattr(self, "flow_selected_label"):
+                self.flow_selected_label.setText(f"Выбрано: {len(ids)}" if ids else "Не выбрано")
+            self.render_flow_inspector()
+
+    def render_flow_inspector(self):
+        if not hasattr(self, "flow_inspect_target"):
+            return
+        item = self.flow_views[self.flow_tabs.currentIndex()].currentItem()
+        payload = item.data(0, PAYLOAD) if item else None
+        if (payload or {}).get("kind") == "group":
+            child = item.child(0)
+            payload = child.data(0, PAYLOAD) if child else None
+        if not payload or payload.get("kind") != "flow":
+            self.flow_inspect_state.setText("—")
+            self.flow_inspect_state.setProperty("pending", False)
+            self.flow_inspect_state.style().unpolish(self.flow_inspect_state)
+            self.flow_inspect_state.style().polish(self.flow_inspect_state)
+            self.flow_inspect_target.setText("Выберите соединение в списке")
+            self.flow_inspect_meta.setText("")
+            self.flow_inspect_rx.setText("—")
+            self.flow_inspect_tx.setText("—")
+            for value in (
+                self.flow_inspect_ip,
+                self.flow_inspect_route,
+                self.flow_inspect_pid,
+                self.flow_inspect_network,
+                self.flow_inspect_rule,
+            ):
+                value.setText("")
+            return
+        target = payload["site"] + (":" + payload["port"] if payload["port"] else "")
+        active = bool(self.connected and payload["active"])
+        self.flow_inspect_state.setText("Активно" if active else "Завершено")
+        self.flow_inspect_state.setProperty("pending", not active)
+        self.flow_inspect_state.style().unpolish(self.flow_inspect_state)
+        self.flow_inspect_state.style().polish(self.flow_inspect_state)
+        self.flow_inspect_target.setText(target)
+        self.flow_inspect_meta.setText(
+            " · ".join(filter(None, [payload["process"], payload["network"] or "Сеть не сообщена"]))
+        )
+        self.flow_inspect_rx.setText(format_bytes(payload["download"]))
+        self.flow_inspect_tx.setText(format_bytes(payload["upload"]))
+        self.flow_inspect_ip.setText(payload["ip"] or "—")
+        self.flow_inspect_route.setText(payload["route"] or "—")
+        self.flow_inspect_pid.setText(payload["pid"] or "Не сообщён")
+        self.flow_inspect_network.setText(payload["network"] or "—")
+        self.flow_inspect_rule.setText(payload["rule"] or "Правило не сообщено")
 
     def close_selected_flows(self):
         identities = self.selected_flow_ids()
@@ -399,9 +532,30 @@ class FlowsMixin:
             active_only=self.flow_active_only.isChecked(),
             browsers_only=self.flow_browsers_only.isChecked(),
         )
+        active = sum(row["active"] for row in rows)
+        process_groups = grouped_flows(rows, "process")
+        if hasattr(self, "flow_status"):
+            self.flow_status.setText(
+                f"{active} активных · {len(rows) - active} завершённых · "
+                f"{len(process_groups)} приложений"
+            )
+        if hasattr(self, "flow_mode_chip"):
+            self.flow_mode_chip.setText(
+                ("Мониторинг" if not self.flow_pause.isChecked() else "Пауза")
+                if self.connected
+                else "Не подключено"
+            )
+        if hasattr(self, "flow_caption"):
+            self.flow_caption.setText(
+                "Сетевые соединения приложений"
+                if self.connected and self.session_tun
+                else "Трафик приложений через локальный прокси"
+                if self.connected
+                else "Мониторинг приложений Nodera"
+            )
         tab = self.flow_tabs.currentIndex()
         kind = "process" if tab == 0 else "site"
-        groups = grouped_flows(rows, kind) if tab < 2 else []
+        groups = process_groups if tab == 0 else grouped_flows(rows, kind) if tab == 1 else []
         groups.sort(key=lambda group: (not bool(group["active"]), group["name"].casefold()))
         by_group = {}
         for row in rows:
@@ -477,12 +631,11 @@ class FlowsMixin:
         view.setUpdatesEnabled(True)
         del blocker
         self.refresh_flow_controls()
-        active = sum(row["active"] for row in rows)
         self.flow_summary.setText(
             (
                 "Подключитесь, чтобы видеть соединения Nodera."
                 if not self.connected
-                else f"Активных: {active} · Завершённых: {len(rows) - active} · Приложений: {len(grouped_flows(rows, 'process'))}"
+                else f"Активных: {active} · Завершённых: {len(rows) - active} · Приложений: {len(process_groups)}"
             )
             + (" · Предел 5000 записей" if self.flow_monitor.truncated else "")
         )

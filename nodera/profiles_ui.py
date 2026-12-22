@@ -688,7 +688,7 @@ class ProfilesMixin:
                 self.session_profile = deepcopy(updated)
                 self.delay_results.clear()
                 self.set_groups(groups)
-                self.rules_pending.setText("")
+                self.set_rules_pending("")
                 self.connection_hint = "Подписка применена без переподключения"
             self.refresh_profile()
             if groups is not None:
